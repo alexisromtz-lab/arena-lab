@@ -130,6 +130,10 @@ def cmd_predecir(args: argparse.Namespace) -> int:
     if sujeto is None:
         print("RC %d · el problema %s no existe en el índice medido" % (RC_NO_MEDIDO, pid), file=sys.stderr)
         return RC_NO_MEDIDO
+    if _dif(modelos, pid) is None and not args.forzar:
+        print("RC %d · %s no tiene dificultad medida (nunca entro al ajuste IRT): sin terreno no hay cota. Usa --forzar para registrar NO_MEDIDO"
+              % (RC_NO_MEDIDO, pid), file=sys.stderr)
+        return RC_NO_MEDIDO
     filas = _leer_log()
     if _cerrada(filas, pid):
         print("RC %d · %s ya tiene veredicto: un pre-registro posterior no mide nada" % (RC_YA_CERRADA, pid), file=sys.stderr)
@@ -208,6 +212,44 @@ def cmd_estado(args: argparse.Namespace) -> int:
     return RC_OK
 
 
+def cmd_testigo(args: argparse.Namespace) -> int:
+    """Integridad del terreno cacheado, con invariantes medidos (no con formulas).
+
+    Descartado: relacionar `intercept` con `difficulty`. Medido 28-nov-2026 sobre
+    5239 modelos: `intercept` vive en [5.137, 15.766] (cero casos >= 400), y la
+    formula 400*(1-ln(400/intercept)) da error absoluto mediano de 2317 puntos
+    (p90 3854). Un testigo construido asi marcaria el 100 % del corpus como
+    corrupto. Lo que si se sostiene: signo de slope, signo de discrimination y
+    equivalencia exacta entre difficulty ausente y irt_users == 0.
+    """
+    modelos, blob = _cargar("problem-models")
+    con = [(k, v) for k, v in modelos.items() if v.get("difficulty") is not None]
+    defectos = []
+
+    sin_slope = [k for k, v in modelos.items() if v.get("slope") is None]
+    mal_slope = [k for k, v in modelos.items() if v.get("slope") is not None and v["slope"] >= 0]
+    mal_disc = [k for k, v in con if (v.get("discrimination") or 0) <= 0]
+    sin_fit = {k for k, v in modelos.items() if "irt_users" not in v}
+    sin_dif = {k for k, v in modelos.items() if v.get("difficulty") is None}
+
+    if mal_slope:
+        defectos.append("slope >= 0 en %d modelos: %s" % (len(mal_slope), mal_slope[:3]))
+    if mal_disc:
+        defectos.append("discrimination <= 0 en %d modelos: %s" % (len(mal_disc), mal_disc[:3]))
+    if sin_fit != sin_dif:
+        defectos.append("difficulty ausente y ajuste IRT ausente no coinciden (%d vs %d)" % (len(sin_dif), len(sin_fit)))
+
+    print("fuente: kenkoooo/problem-models@%s · %d modelos" % (blob, len(modelos)))
+    print("  slope < 0            : %d · slope ausente: %d · slope >= 0: %d"
+          % (len(modelos) - len(mal_slope) - len(sin_slope), len(sin_slope), len(mal_slope)))
+    print("  discrimination > 0   : %d/%d" % (len(con) - len(mal_disc), len(con)))
+    print("  NO_MEDIDO con causa  : %d (nunca entraron al ajuste IRT)" % len(sin_dif))
+    print("  experimental         : %d (marcados, no bloquean)" % sum(1 for v in modelos.values() if v.get("is_experimental")))
+    for defecto in defectos:
+        print("DEFECTO: " + defecto, file=sys.stderr)
+    return RC_OK if not defectos else 1
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="arena-lab · terreno medido y pre-registro de predicción")
     sub = parser.add_subparsers(dest="orden")
@@ -222,6 +264,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_pre.add_argument("--cota", type=float, default=50.0, help="holgura aceptada en minutos")
     p_pre.add_argument("--complejidad", default="NO_DECLARADA")
     p_pre.add_argument("--dry-run", action="store_true")
+    p_pre.add_argument("--forzar", action="store_true", help="registra aunque el terreno sea NO_MEDIDO")
     p_pre.set_defaults(func=cmd_predecir)
 
     p_ver = sub.add_parser("veredicto", help="cerrar una predicción abierta")
@@ -231,6 +274,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ver.set_defaults(func=cmd_veredicto)
 
     sub.add_parser("estado", help="predicciones abiertas y parejas cerradas").set_defaults(func=cmd_estado)
+    sub.add_parser("testigo", help="integridad del terreno cacheado").set_defaults(func=cmd_testigo)
 
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):
