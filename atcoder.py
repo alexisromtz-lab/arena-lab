@@ -220,7 +220,13 @@ def cmd_testigo(args: argparse.Namespace) -> int:
     formula 400*(1-ln(400/intercept)) da error absoluto mediano de 2317 puntos
     (p90 3854). Un testigo construido asi marcaria el 100 % del corpus como
     corrupto. Lo que si se sostiene: signo de slope, signo de discrimination y
-    equivalencia exacta entre difficulty ausente y irt_users == 0.
+    equivalencia exacta entre difficulty ausente e irt_users fuera del modelo
+    (286/286, 0 violaciones, medido 28-nov-2026).
+
+    `sin slope` no es `sin terreno`: de los 515 modelos sin slope, 411 traen
+    difficulty con otra parametrizacion (discrimination) y 104 solo traen
+    is_experimental. Publicar el 515 sin descomponerlo invita a leer un
+    NO_MEDIDO donde hay terreno.
     """
     modelos, blob = _cargar("problem-models")
     con = [(k, v) for k, v in modelos.items() if v.get("difficulty") is not None]
@@ -240,8 +246,11 @@ def cmd_testigo(args: argparse.Namespace) -> int:
         defectos.append("difficulty ausente y ajuste IRT ausente no coinciden (%d vs %d)" % (len(sin_dif), len(sin_fit)))
 
     print("fuente: kenkoooo/problem-models@%s · %d modelos" % (blob, len(modelos)))
-    print("  slope < 0            : %d · slope ausente: %d · slope >= 0: %d"
-          % (len(modelos) - len(mal_slope) - len(sin_slope), len(sin_slope), len(mal_slope)))
+    sin_slope_dif = sum(1 for k in sin_slope if modelos[k].get("difficulty") is not None)
+    print("  slope < 0            : %d · slope >= 0: %d"
+          % (len(modelos) - len(mal_slope) - len(sin_slope), len(mal_slope)))
+    print("  sin slope            : %d · de ellos con difficulty: %d · sin terreno: %d"
+          % (len(sin_slope), sin_slope_dif, len(sin_slope) - sin_slope_dif))
     print("  discrimination > 0   : %d/%d" % (len(con) - len(mal_disc), len(con)))
     print("  NO_MEDIDO con causa  : %d (nunca entraron al ajuste IRT)" % len(sin_dif))
     print("  experimental         : %d (marcados, no bloquean)" % sum(1 for v in modelos.values() if v.get("is_experimental")))
