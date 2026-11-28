@@ -66,6 +66,24 @@ def _problemas(contest_id: str, problems: List[Dict[str, Any]]) -> List[Dict[str
     return filas
 
 
+def _escalera(modelos: Dict[str, Any], problems: List[Dict[str, Any]], contest_id: str) -> Tuple[int, int]:
+    """Pares adyacentes de la escalera del concurso y cuantos invierten el orden.
+
+    Medido 28-nov-2026: dentro de una escalera disenada la dificultad es monotona
+    al 96.5 % (abc: 35/1010). Los `adt_*` son conjuntos curados, no escaleras
+    (adt_easy: 92/383), asi que la cifra viaja con cada prediccion en vez de
+    quedarse como advertencia en la cabeza de quien la midio.
+    """
+    filas = [(p["problem_index"], p["id"]) for p in problems if p["contest_id"] == contest_id and _dif(modelos, p["id"]) is not None]
+    filas.sort(key=lambda x: (len(x[0]), x[0]))
+    pares = invs = 0
+    for (_, a), (_, b) in zip(filas, filas[1:]):
+        pares += 1
+        if _dif(modelos, a) > _dif(modelos, b):
+            invs += 1
+    return pares, invs
+
+
 def _dif(modelos: Dict[str, Any], pid: str) -> Optional[float]:
     return (modelos.get(pid) or {}).get("difficulty")
 
@@ -141,6 +159,7 @@ def cmd_predecir(args: argparse.Namespace) -> int:
     if _abierta(filas, pid) is not None:
         print("RC %d · ya hay una predicción abierta para %s: se cierra antes de abrir otra" % (RC_YA_ABIERTA, pid), file=sys.stderr)
         return RC_YA_ABIERTA
+    pares, invs = _escalera(modelos, problems, sujeto["contest_id"])
     registro = {
         "tipo": "prediccion",
         "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -148,6 +167,7 @@ def cmd_predecir(args: argparse.Namespace) -> int:
         "concurso": sujeto["contest_id"],
         "dificultad": _dif(modelos, pid),
         "fuente_terreno": "kenkoooo/problem-models@%s" % blob_m,
+        "escalera": {"pares": pares, "inversiones": invs},
         "minutos": args.minutos,
         "cota": args.cota,
         "complejidad": args.complejidad,
@@ -156,7 +176,9 @@ def cmd_predecir(args: argparse.Namespace) -> int:
         print(json.dumps(registro, ensure_ascii=False, sort_keys=True))
         return RC_OK
     _apuntar(registro)
-    print("abierta · %s · dif=%s · %.0f±%s min · %s" % (pid, _fmt(registro["dificultad"]), args.minutos, args.cota, args.complejidad))
+    print("abierta · %s · dif=%s · %.0f±%s min · %s · escalera %d/%d pares invertidos"
+          % (pid, _fmt(registro["dificultad"]), args.minutos, args.cota,
+             args.complejidad, invs, pares))
     return RC_OK
 
 
