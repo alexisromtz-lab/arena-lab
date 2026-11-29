@@ -9,7 +9,7 @@ impone el orden en el disco y se niega a cerrar lo que no se abrió.
   atcoder.py veredicto <problema> --resultado AC    cierre de una predicción abierta
   atcoder.py estado                                 abiertas y parejas cerradas
   atcoder.py escalera [prefijo]                     monotonia de dificultad por concurso, con su cota
-  atcoder.py cota <k> <p> --universo censo|muestra  si una cifra k/p se puede citar, y con que tenor
+  atcoder.py cota <k> <p> --universo censo|muestra|dependencia   si una cifra k/p se puede citar, y con que tenor
   atcoder.py testigo                                integridad del terreno cacheado
 """
 from __future__ import annotations
@@ -372,6 +372,12 @@ def cmd_cota(args: argparse.Namespace) -> int:
         if k == 0:
             print("  %d elementos, 0 excepciones: eso es un cero, no un intervalo" % p)
         return RC_OK
+    if args.universo == "dependencia":
+        print("dependencia · %d/%d = %.2f %% observado · sin cota: las unidades comparten generador"
+              % (k, p, exacto))
+        print("  no hay p intercambiable: sumar unidades no compra evidencia sobre una clase"
+              " de fallo que nadie enumero")
+        return RC_OK
     cota = 100 * _cota95(k, p)
     print("muestra · %d/%d = %.2f %% observado · cota95 prospectiva %.2f %%" % (k, p, exacto, cota))
     if cota <= 100 * ALFA_INVERSION:
@@ -414,8 +420,9 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_cot = sub.add_parser("cota", help="si una cifra k/p se puede citar, y con que tenor")
     p_cot.add_argument("invs", type=int, help="casos observados (inversiones, derivas, excepciones)")
     p_cot.add_argument("pares", type=int, help="pares o elementos del denominador")
-    p_cot.add_argument("--universo", required=True, choices=["censo", "muestra"],
-                       help="censo = enumerado y cerrado · muestra = se infiere a un universo mayor")
+    p_cot.add_argument("--universo", required=True, choices=["censo", "muestra", "dependencia"],
+                       help="censo = enumerado y cerrado · muestra = se infiere a un universo mayor"
+                            " · dependencia = las unidades comparten generador (un self-test)")
     p_cot.set_defaults(func=cmd_cota)
 
     args = parser.parse_args(argv)

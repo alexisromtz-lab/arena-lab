@@ -100,6 +100,14 @@ Corolario: el corpus no está fallando por falta de voluntad, sino por **forma**
 cadenas de 3 etapas o conjuntos en unidades distintas, no sucesiones de ≥ 59 pares homogéneos.
 La condición no se cumple escribiendo un script: se cumple midiendo una serie que la cumpla.
 
+**El caso que más se parece y tampoco cumple: los `--self-test`.** Medido el 28-nov-2026 sobre los
+48 repositorios de la máquina: 14 documentan `--self-test`, 8 publican su `n/n`, y **4 superan los 59**
+(`exact-lattice-quantiles` 200 · `merge-lattice-governor` 276 · `la-auditora` 480 · `platino-labs` 65).
+Ninguno es población: las comprobaciones las **enumera el autor**, no se sortean del espacio de
+defectos, así que caen en `dependencia` y no en `muestra`. Un self-test de 480 no es 24 veces más
+evidencia que uno de 8 sobre los defectos que a nadie se le ocurrieron — los dos observaron **cero**
+fallos de esa clase. `p` grande no repara unidades que no son intercambiables.
+
 **Test degenerado, documentado para no repetirlo.** Ordenar los 4542 modelos con `intercept` y
 `difficulty` por `intercept` y partir los pares en intra/inter-concurso deja **3 pares
 intra-concurso de 4541** (0,07 %): compare 3 contra 4538 y no decide nada. Es `ALL NO ES UN
