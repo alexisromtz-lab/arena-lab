@@ -170,28 +170,44 @@ que ya se falsificó arriba. Se midió topología, no longitud.
   `litellm-doc` y `litellm-ttl` traen los mismos seis archivos (`texts.jsonl` 4053,
   `block_insults.jsonl` 299, `block_investment.jsonl` 207, `bedrock_batch_completions.jsonl` 128).
   Datos de terceros: no pueden ser sujeto de nada.
-- **La única serie propia** es `platino-engine/evidence/`: **14 archivos `.jsonl` versionados**, con
-  **3 085 líneas** y la **unión de `id` = 1 107** (intersección = 1). Son re-mediciones de un roster
-  fijo. El denominador real es **1 107**, no 3 085: contar líneas lo infla **×2,79**. Los 4 archivos
-  no versionados del mismo directorio repiten ese roster y no añaden una sola unidad.
-- **¿Es régimen de evento raro?** `rc != 0` en **967/1107 = 87,35 %**. Tres órdenes fuera de lo que
-  `cota` certifica.
+- **La única serie propia** es `platino-engine/evidence/` (HEAD `c769b70`, sucio): **15 archivos
+  `.jsonl` versionados**, **3 085 líneas**, **1 106 `id` únicos**. No es un roster re-medido: son
+  **2 anclas** (`ancla_p8_pre` 994 unidades · `ancla_p8_post` 1 106), **10** archivos de una roster
+  de 100 unidades (`punta_estrat100*`, `recorte_seed*`: 426 únicas, 940 líneas) y **3** fragmentos
+  (43 líneas). El cociente agrupado líneas/unidad es **2,79**, pero sus partes dan **1,90** (anclas)
+  y **2,21** (roster de 100): 2,79 **no describe a ninguna**, mismo defecto que sumar etapas de
+  embudo. Los **3** archivos no versionados repiten ese roster.
+- **¿Es régimen de evento raro?** `rc != 0` en **969/1106 = 87,613 %** sobre unidades
+  (`969/1107 = 87,534 %` si se cuentan líneas: `p` difiere en la línea sin `id`). Tres órdenes fuera
+  de lo que `cota` certifica.
 
 Las tres lecturas literales del operador sobre ese objeto: `censo` → `87.35 % exacto · sin cota`;
 `muestra` → `cota95 88.97 % · no certifica el 5 %`; `dependencia` → `no hay p intercambiable`. Las
 tres dicen «no», y **ninguna por falta de datos**: por exceso de tasa.
 
-**El álgebra que sí se transfiere: roster móvil.** Entre las dos anclas el roster pasó de 995 a 1107
-unidades con **0 desapariciones** (creció conteniendo al anterior) y los fallos de 870 a 969:
-**+99 conteos** para **+0,097 pp** de tasa (87,44 % → 87,53 %). Un censo de roster creciente no se
-resta: `k` sube por crecimiento, no por daño, y `k/p` con `p` distinto mide dos objetos distintos. Ahí
-`k` no es estadístico; sólo `k/p` sobre roster fijo lo es.
+**El álgebra que sí se transfiere: roster móvil, y lo que sólo el `join` ve.** Entre las anclas el
+roster pasó de **994 a 1 106** `id` únicos con **0 desapariciones**, y los fallos de **870 a 969**.
+La identidad `Δk = r₁·Δp + p₂·Δr` es **exacta siempre**: los cuatro agregados la determinan, así que
+no separa dos causas — da `98,03` de crecimiento y `0,97` de deriva *por construcción*. Una
+descomposición cuyos términos se calculan de los mismos dos agregados **no es un hallazgo**. Lo que sí
+distingue es el `join` por `id`: sobre las **994 unidades comunes, 0 cambiaron `rc`** (ni roturas ni
+reparaciones), y los **+99 fallos vienen íntegros de las 112 unidades nuevas** (`99/112 = 88,39 %`).
+La `Δr = +0,088 pp` es **composición al 100 %**. Sin `join`, `k` no es estadístico; con `join` no hay
+deriva que medir.
 
-Conclusión: `cota` **no tiene segundo hogar en esta máquina hoy**. No se construye nada. Y conviene
-decir su límite de alcance: `cota` es **sin estado** y ve un solo par `(k, p)`, así que **no puede
-detectar** un roster móvil. Esa regla es del lector, no del instrumento.
+Conclusión: `cota` **no tiene segundo hogar en esta máquina hoy**. No se construye nada. Su límite de
+alcance: `cota` es **sin estado**, ve un solo par `(k, p)` y **no puede** detectar un roster móvil;
+y aun con dos anclas, comparar exige `join` por clave. Esa regla es del lector, no del instrumento.
 
-### Conjetura abierta: `muestra` exige generador exógeno (1 caso, todavía no es patrón)
+**Corrección de esta misma sección (re-medido 28-nov-2026 sobre `c769b70`).** La versión anterior
+publicaba **14** archivos (son **15**), unión de `id` **1 107** (son **1 106**), `967/1107 = 87,35 %`
+(en disco: **969/1106 = 87,613 %**), `87,44 % → 87,53 %` (sobre unidades: **87,525 % → 87,613 %**), y
+presentaba **×2,79** como inflación de un roster. `967` no lo produce este objeto en ninguna
+convención de `p`, y el 2,79 agrupado no describe a sus partes (**1,90** · **2,21**). El defecto
+común: **una `p` cuya unidad no se declara** —líneas o unidades— y un cociente que mezcla dos
+poblaciones.
+
+### Conjetura retirada como ley: `muestra` exige generador exógeno (prueba de régimen, no conteo)
 
 Las series que fallaron comparten forma: las unidades las pongo yo, así que el generador **reacciona**
 a lo que mido y no hay extracciones intercambiables — `dependencia`, no `muestra`. La única serie que
@@ -201,8 +217,14 @@ también es exógeno y falla por tamaño (`0/6`, cota95 39,3 %). Si la conjetura
 tiene un solo hogar legítimo en una máquina de un solo autor: **el futuro pre-registrado** y los
 generadores de fuera (AtCoder, PyPI, repos de terceros).
 
-No es ley: hay **un** caso a favor y A0.12 exige dos. Falsador: una serie endógena —escrita por mí—
-que certifique una cota de `muestra`. Si aparece, la conjetura muere.
+**La exogeneidad no se puede acumular como evidencia.** Las otras tres familias de la tabla de arriba
+(`arc` 8,75 % · `agc` 15,27 % · `adt_easy` 27,89 %) comparten el mismo generador externo y **fallan**.
+Lo que hace certificar a `abc` es **tasa baja ∧ p grande**, no que otro escriba las unidades. Así que
+`arc`, `agc` y `adt_easy` **no son casos a favor**: son la misma condición necesaria con aritmética
+peor. Por eso la conjetura **se retira como ley** y queda como prueba de régimen: `muestra` exige que
+el modelo de probabilidad esté fijado **antes** de observar, y eso es un juicio sobre el generador, no
+un conteo de casos. Falsador: una serie **endógena** —escrita por mí— que certifique una cota de
+`muestra`. Si aparece, la conjetura muere.
 
 ## Testigo descartado (medido 28-nov-2026, `problem-models@79b46e74ae8c`)
 
