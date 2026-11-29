@@ -66,6 +66,30 @@ Hoy las dos digests coinciden sólo porque hay una fila. El sobre sellaba la que
 declara ahora las dos, y la que vale es la de la línea. Al cerrar, la copia nueva lleva la digest del
 **archivo** y la de pre-registro conserva la de la **línea**: las dos coexisten porque difieren.
 
+### El sello tiene lector, y el escritor declara su marco
+
+Una convención que depende de que un humano recuerde `head -1 | shasum` no es un sello: es una
+costumbre. `atcoder.py` `2c0d1d1fa77a` (517 l.) cierra los dos huecos en el único sitio donde no se
+puede olvidar — **el que escribe**:
+
+- `_apuntar()` estampa `instrumento: {ruta, blob, lineas}` en **toda** fila nueva, con el blob del
+  árbol de trabajo (`git hash-object`), no el de `HEAD`: si el binario corre sin commitear, lo medido
+  es lo que de verdad se ejecutó. Sin `git` el campo vale `NO_MEDIDO`, y el lector lo rechaza.
+- `atcoder.py sello` contrasta el sobre contra el log **en uso**: `sha256(línea 1)` igual a
+  `registro.sha256_linea_1`, y cada fila posterior a `lineas_al_sellar` declarando su instrumento.
+  Las anteriores quedan cubiertas por la digest —no pueden declarar nada sin romperla—, así que el
+  prefijo sellado se hereda del manifiesto y no de una fecha escrita a mano.
+- `cmd_veredicto` corre `_sello()` **antes** de anexar: sello roto ⇒ **RC 7 y cero bytes escritos**.
+
+Códigos: `0` íntegro · `3` `NO_MEDIDO` (sin manifiesto, o el manifiesto sella otro archivo: nunca se
+degrada a 0) · `7` sello roto. Falsificado 28-nov-2026 sobre copias desechables en `/tmp/sello/`:
+fila sin `instrumento` → `7`; línea 1 retro-editada (`b56808be`→`d991f8a5`) → `7`; manifiesto de otro
+log → `3`; `veredicto` sobre sello roto → `7` con 1 fila antes y 1 después.
+
+Y la regresión canónica sigue en `2 0 3 0 4 5 0 6 2 0` (10/10) **con las dos escrituras marcadas**,
+porque `ARENA_LOG` apunta a un desechable que el manifiesto no sella: `NO_MEDIDO`, se anexa, y el
+`predicciones.jsonl` vivo no se toca.
+
 ### La regresión canónica falsifica la observación #1
 
 Las 10 rutas de regresión usan `abc486_d` como terreno, y la séptima es

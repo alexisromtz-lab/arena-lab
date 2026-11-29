@@ -8,6 +8,7 @@ impone el orden en el disco y se niega a cerrar lo que no se abrió.
   atcoder.py predecir  <problema> --minutos N ...   predicción ANTES de abrir el problema
   atcoder.py veredicto <problema> --resultado AC    cierre de una predicción abierta
   atcoder.py estado                                 abiertas y parejas cerradas
+  atcoder.py sello                                  el sobre del manifiesto contra la línea 1
   atcoder.py escalera [prefijo]                     monotonia de dificultad por concurso, con su cota
   atcoder.py cota <k> <p> --universo censo|muestra|dependencia   si una cifra k/p se puede citar, y con que tenor
   atcoder.py testigo                                integridad del terreno cacheado
@@ -19,6 +20,7 @@ import hashlib
 import json
 import math
 import os
+import subprocess
 import sys
 import time
 import urllib.request
@@ -28,6 +30,8 @@ from typing import Any, Dict, List, Optional, Tuple
 BASE = "https://kenkoooo.com/atcoder/resources"
 CACHE = Path(os.environ.get("ARENA_CACHE", str(Path.home() / ".cache" / "arena-lab")))
 LOG = Path(os.environ.get("ARENA_LOG", str(Path(__file__).resolve().parent / "predicciones.jsonl")))
+MANIFIESTO = Path(os.environ.get(
+    "ARENA_MANIFIESTO", str(Path.home() / ".platino" / "custodia" / "predicciones-manifiesto.json")))
 TTL = 6 * 3600
 UA = {"User-Agent": "arena-lab/0.1 (medicion local, un solo cliente)"}
 VEREDICTOS = ("AC", "WA", "TLE", "MLE", "RE", "CE")
@@ -38,6 +42,8 @@ ALFA_INVERSION = 0.05
 PARES_MIN = next(p for p in range(1, 5000) if 1 - ALFA_INVERSION ** (1.0 / p) <= ALFA_INVERSION)
 
 RC_OK, RC_USO, RC_NO_MEDIDO, RC_YA_ABIERTA, RC_SIN_PREDICCION, RC_YA_CERRADA = 0, 2, 3, 4, 5, 6
+# El registro no puede fechar su propio marco si la fila no declara qué binario la escribió.
+RC_SELLO_ROTO = 7
 
 
 def _bajar(nombre: str) -> Path:
@@ -160,9 +166,67 @@ def _leer_log() -> List[Dict[str, Any]]:
     return filas
 
 
+def _instrumento() -> Dict[str, Any]:
+    """El binario que escribe la fila, medido en el momento de escribirla.
+
+    `git hash-object` sobre el árbol de trabajo: si el archivo corre sin commitear, el
+    blob medido es el del contenido que de verdad se ejecutó, no el de HEAD.
+    """
+    ruta = Path(__file__).resolve()
+    try:
+        blob = subprocess.run(["git", "-C", str(ruta.parent), "hash-object", ruta.name],
+                              capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        blob = "NO_MEDIDO"
+    return {"ruta": ruta.name, "blob": blob,
+            "lineas": len(ruta.read_text(encoding="utf-8").splitlines())}
+
+
 def _apuntar(registro: Dict[str, Any]) -> None:
+    # setdefault, no asignación: ninguna fila sale sin marco, y quien ya lo declaró manda.
+    registro.setdefault("instrumento", _instrumento())
     with LOG.open("a", encoding="utf-8") as salida:
         salida.write(json.dumps(registro, ensure_ascii=False, sort_keys=True) + "\n")
+
+
+def _sello() -> Tuple[int, List[str]]:
+    """Contrasta el sobre del manifiesto contra el log EN USO.
+
+    Dos coordenadas, y sólo una caduca: el manifiesto sella `sha256(línea 1)` porque
+    `_apuntar` abre en modo 'a' y nunca reescribe; `sha256(archivo)` cambia en el primer
+    cierre. Las filas anteriores a `lineas_al_sellar` quedan cubiertas por esa digest (no
+    pueden declarar su instrumento sin romperla); las posteriores tienen que declararlo.
+
+    Un manifiesto que sella otro archivo no dice nada de éste: NO_MEDIDO, nunca 0.
+    """
+    if not MANIFIESTO.exists():
+        return RC_NO_MEDIDO, ["sin manifiesto en %s" % MANIFIESTO]
+    sobre = json.loads(MANIFIESTO.read_text(encoding="utf-8"))
+    declarado = Path(sobre["registro"]["ruta"]).resolve()
+    if declarado != LOG.resolve():
+        return RC_NO_MEDIDO, ["el manifiesto sella %s, no %s" % (declarado, LOG.resolve())]
+    if not LOG.exists():
+        return RC_NO_MEDIDO, ["el log %s no existe" % LOG]
+
+    # `head -1 | shasum -a 256` incluye el salto de línea: la digest se toma igual.
+    primera = LOG.read_bytes().split(b"\n")[0] + b"\n"
+    digest = hashlib.sha256(primera).hexdigest()
+    esperado = sobre["registro"]["sha256_linea_1"]
+    defectos: List[str] = []
+    if digest != esperado:
+        defectos.append("línea 1: sha256 %s ≠ declarado %s" % (digest[:8], esperado[:8]))
+
+    selladas = int(sobre["registro"]["lineas_al_sellar"])
+    filas = _leer_log()
+    for n, fila in enumerate(filas[selladas:], start=selladas + 1):
+        inst = fila.get("instrumento") or {}
+        if not inst.get("blob") or inst["blob"] == "NO_MEDIDO":
+            defectos.append("línea %d · %s/%s no declara instrumento"
+                            % (n, fila.get("tipo"), fila.get("problema")))
+    if defectos:
+        return RC_SELLO_ROTO, defectos
+    return RC_OK, ["sello íntegro · línea 1 %s · %d filas · prefijo sellado %d"
+                   % (digest[:8], len(filas), selladas)]
 
 
 def _cerrada(filas: List[Dict[str, Any]], pid: str) -> bool:
@@ -229,7 +293,7 @@ def cmd_predecir(args: argparse.Namespace) -> int:
         "complejidad": args.complejidad,
     }
     if args.dry_run:
-        print(json.dumps(registro, ensure_ascii=False, sort_keys=True))
+        print(json.dumps(dict(registro, instrumento=_instrumento()), ensure_ascii=False, sort_keys=True))
         return RC_OK
     _apuntar(registro)
     print("abierta · %s · dif=%s · %.0f±%s min · %s · escalera %d/%d pares invertidos · %s"
@@ -263,6 +327,15 @@ def cmd_veredicto(args: argparse.Namespace) -> int:
     if prediccion is None:
         print("RC %d · no hay predicción previa para %s: el veredicto no se registra" % (RC_SIN_PREDICCION, pid), file=sys.stderr)
         return RC_SIN_PREDICCION
+    rc_sello, lineas_sello = _sello()
+    if rc_sello == RC_SELLO_ROTO:
+        for linea in lineas_sello:
+            print("! " + linea, file=sys.stderr)
+        print("RC %d · sello roto: no se anexa sobre un registro que no cuadra con su sobre" % RC_SELLO_ROTO,
+              file=sys.stderr)
+        return RC_SELLO_ROTO
+    if rc_sello == RC_NO_MEDIDO:
+        print("NO_MEDIDO · sello no medible (%s): se anexa sin verificar" % lineas_sello[0], file=sys.stderr)
     esperado = prediccion["minutos"]
     registro = {
         "tipo": "veredicto",
@@ -277,6 +350,13 @@ def cmd_veredicto(args: argparse.Namespace) -> int:
     marca = "DENTRO" if registro["dentro_de_cota"] else "FUERA"
     print("cerrada · %s · %s · %.0f min reales vs %.0f±%s predichos · %s" % (pid, args.resultado, args.minutos, esperado, prediccion["cota"], marca))
     return RC_OK
+
+
+def cmd_sello(args: argparse.Namespace) -> int:
+    rc, lineas = _sello()
+    for linea in lineas:
+        print(("! " if rc else "  ") + linea, file=sys.stderr if rc else sys.stdout)
+    return rc
 
 
 def cmd_estado(args: argparse.Namespace) -> int:
@@ -411,6 +491,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ver.set_defaults(func=cmd_veredicto)
 
     sub.add_parser("estado", help="predicciones abiertas y parejas cerradas").set_defaults(func=cmd_estado)
+    sub.add_parser("sello", help="el sobre del manifiesto contra la línea 1 y el marco de cada fila").set_defaults(func=cmd_sello)
     sub.add_parser("testigo", help="integridad del terreno cacheado").set_defaults(func=cmd_testigo)
 
     p_esc = sub.add_parser("escalera", help="monotonia de la dificultad dentro de cada concurso")
