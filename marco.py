@@ -20,9 +20,14 @@ Estados por fila:
 Estados del instrumento (el que produjo el censo), mismo vocabulario que atcoder.py:
   EN_HEAD / EN_HISTORIA / NO_REPRODUCIBLE / NO_MEDIDO
 
+Todo resultado emite su propio sobre (`emitir_sobre`): el censo declara sus entradas, y
+sin el sobre no declara quién lo midió. Un resultado cuyo instrumento no está en ningún
+commit lo puede leer cualquiera y reproducirlo nadie.
+
 RC de `auditar`: 1 si hay SOLO_EN_ODB o AUSENTE · 2 si hay NO_MEDIDO · 0 si todo EN_REF.
 Precedencia 1 > 2 > 0: un defecto duro vence a una ignorancia, y NO_MEDIDO nunca
-degrada a 0. RC de `instrumento`: 1 NO_REPRODUCIBLE · 2 NO_MEDIDO · 0 en los otros dos.
+degrada a 0. `--estricto` añade 8 si el instrumento da NO_REPRODUCIBLE (precedencia
+1 > 8 > 2 > 0). RC de `instrumento`: 1 NO_REPRODUCIBLE · 2 NO_MEDIDO · 0 los otros dos.
 RC 3 argumentos · RC 4 `--self-test` falla.
 """
 
@@ -36,9 +41,10 @@ import sys
 import tempfile
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 RC_OK, RC_DEFECTO, RC_NO_MEDIDO, RC_ARGUMENTOS, RC_AUTOTEST = 0, 1, 2, 3, 4
+RC_NO_REPRODUCIBLE = 8  # mismo código que atcoder.py: el instrumento no lo tiene ningún commit
 HEX = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 
 
@@ -112,8 +118,72 @@ def _frescura(repo: Path) -> str:
     return salida.strip() if rc == 0 and salida.strip() else "NO_MEDIDO"
 
 
+def emitir_sobre(ruta: Optional[Path] = None) -> Dict[str, Any]:
+    """El sobre de quien midió: `{ruta, blob, lineas, medido_en, estado, detalle}`.
+
+    El censo declara sus entradas; sin este sobre no declara su instrumento, y nadie
+    puede comprobar que el número lo produjo el código que se cita. Mismo vocabulario
+    que `atcoder.py`. Instalado con `uvx` vive en un venv sin árbol git: ahí el estado
+    honesto es NO_MEDIDO, nunca un 0.
+    """
+    archivo = Path(ruta or __file__).resolve()
+    sobre: Dict[str, Any] = {
+        "ruta": archivo.name,
+        "medido_en": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+    }
+    try:
+        sobre["lineas"] = len(archivo.read_text(encoding="utf-8").splitlines())
+    except OSError:
+        sobre["lineas"] = 0
+
+    rc, tope = _git(archivo.parent, "rev-parse", "--show-toplevel")
+    if rc != 0:
+        sobre.update(blob="NO_MEDIDO", estado="NO_MEDIDO",
+                     detalle="sin árbol git: no hay blob que citar, sólo bytes en disco")
+        return sobre
+    tope = tope.strip()
+    rc, blob = _git(archivo.parent, "hash-object", str(archivo))
+    if rc != 0:
+        sobre.update(blob="NO_MEDIDO", estado="NO_MEDIDO", detalle="git hash-object falló")
+        return sobre
+    blob = blob.strip()
+    sobre["blob"] = blob
+    try:
+        rel = archivo.relative_to(Path(tope)).as_posix()
+    except ValueError:
+        sobre.update(estado="NO_MEDIDO", detalle="%s vive fuera de %s" % (archivo.name, tope))
+        return sobre
+    sobre["ruta_relativa"] = rel
+
+    rc, head = _git(archivo.parent, "rev-parse", "HEAD:%s" % rel)
+    if rc == 0 and head.strip() == blob:
+        sobre.update(estado="EN_HEAD", detalle="HEAD:%s = %s" % (rel, blob[:12]))
+        return sobre
+    rc, historia = _git(archivo.parent, "rev-list", "--all", "--", rel)
+    for rev in (historia.split() if rc == 0 else []):
+        rc_rev, en_rev = _git(archivo.parent, "rev-parse", "%s:%s" % (rev, rel))
+        if rc_rev == 0 and en_rev.strip() == blob:
+            sobre.update(estado="EN_HISTORIA", detalle="%s:%s = %s" % (rev[:8], rel, blob[:12]))
+            return sobre
+    sobre.update(estado="NO_REPRODUCIBLE",
+                 detalle="blob %s no está en ningún commit de %s" % (blob[:12], rel))
+    return sobre
+
+
+def _rc_estricto(rc: int, estado: str) -> int:
+    """Con `--estricto`, un resultado cuyo instrumento no sobrevive no es reproducible."""
+    if rc == RC_DEFECTO:
+        return rc
+    if estado == "NO_REPRODUCIBLE":
+        return RC_NO_REPRODUCIBLE
+    if estado == "NO_MEDIDO":
+        return RC_NO_MEDIDO
+    return rc
+
+
 def auditar(censo_ruta: Path, repo: Path, alcance: str,
-            punteros: Optional[Path] = None, auto: bool = False) -> Tuple[int, dict]:
+            punteros: Optional[Path] = None, auto: bool = False,
+            estricto: bool = False) -> Tuple[int, dict]:
     censo = json.loads(censo_ruta.read_text())
     alcances = ["todas", "publicadas"] + (["servidor"] if punteros else [])
     conj: Dict[str, Optional[Set[str]]] = {}
@@ -123,7 +193,7 @@ def auditar(censo_ruta: Path, repo: Path, alcance: str,
     if alcance not in conj or conj[alcance] is None:
         return RC_NO_MEDIDO, {"censo": str(censo_ruta), "repo": str(repo), "alcance": alcance,
                               "estado": "NO_MEDIDO", "causa": notas.get(alcance, "alcance no medido"),
-                              "filas": 0}
+                              "filas": 0, "instrumento": emitir_sobre()}
 
     filas = _filas(censo)
     cuenta = {a: {"EN_REF": 0, "SOLO_EN_ODB": 0, "AUSENTE": 0, "NO_MEDIDO": 0} for a in alcances}
@@ -171,6 +241,12 @@ def auditar(censo_ruta: Path, repo: Path, alcance: str,
         rc = RC_NO_MEDIDO
     else:
         rc = RC_OK
+    instrumento_decl = emitir_sobre()
+    # Dos preguntas, dos RC: el agregado puede venir de las filas (1) o del instrumento (8),
+    # y un 1 sobre las filas no debe ocultar que nadie más puede reproducir la medición.
+    instrumento_decl["rc"] = _rc_estricto(RC_OK, instrumento_decl["estado"])
+    if estricto:
+        rc = _rc_estricto(rc, instrumento_decl["estado"])
     punteros_decl = None
     if punteros is not None:
         datos = Path(punteros).read_bytes()
@@ -180,7 +256,7 @@ def auditar(censo_ruta: Path, repo: Path, alcance: str,
                          "sha256": hashlib.sha256(datos).hexdigest()[:16]}
     return rc, {"censo": str(censo_ruta), "repo": str(repo), "alcance": alcance,
                 "medido_en": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                "punteros": punteros_decl,
+                "punteros": punteros_decl, "instrumento": instrumento_decl,
                 "alcances": alcances, "commits_alcanzables": notas,
                 "frescura_refs_publicadas": _frescura(repo),
                 "filas": len(filas), "cuenta": c, "cuenta_por_alcance": cuenta,
@@ -287,6 +363,23 @@ def self_test() -> int:
         if rc3 != RC_NO_MEDIDO or res3["cuenta"]["NO_MEDIDO"] != 1:
             fallos.append("NO_MEDIDO aislado: RC %d" % rc3)
 
+        # --estricto de punta a punta: con las filas limpias, el RC lo decide el instrumento
+        limpio = tmp / "limpio.json"
+        limpio.write_text(json.dumps({"ramas": [{"rama": "viva", "oid": oid_viva},
+                                                {"rama": "main", "oid": base}]}))
+        rc_limpio, _ = auditar(limpio, repo, "todas")
+        estado_inst = emitir_sobre()["estado"]
+        esperado_estricto = {"EN_HEAD": RC_OK, "EN_HISTORIA": RC_OK,
+                             "NO_REPRODUCIBLE": RC_NO_REPRODUCIBLE,
+                             "NO_MEDIDO": RC_NO_MEDIDO}[estado_inst]
+        rce, rese = auditar(limpio, repo, "todas", estricto=True)
+        if rc_limpio != RC_OK:
+            fallos.append("censo limpio: RC %d != 0" % rc_limpio)
+        if rce != esperado_estricto:
+            fallos.append("estricto: RC %d != %d con instrumento %s" % (rce, esperado_estricto, estado_inst))
+        if rese["instrumento"].get("rc") != esperado_estricto:
+            fallos.append("rc del instrumento: %s != %d" % (rese["instrumento"].get("rc"), esperado_estricto))
+
         # instrumento: en HEAD, en historia, y sucio (no reproducible)
         blob_head = uno("rev-parse", "HEAD:x.txt", cwd=repo, env=env)
         rc4, msg = instrumento(repo, "x.txt", blob_head)
@@ -296,13 +389,37 @@ def self_test() -> int:
         rc5, msg = instrumento(repo, "x.txt", blob_viejo)
         if rc5 != RC_OK or not msg.startswith("EN_HISTORIA"):
             fallos.append("instrumento EN_HISTORIA: %d %s" % (rc5, msg))
+
+        # el sobre automático: seis campos, y el estado sale de medir, no de declarar
+        sobre = emitir_sobre(repo / "x.txt")
+        for campo in ("ruta", "blob", "lineas", "medido_en", "estado", "detalle"):
+            if campo not in sobre:
+                fallos.append("sobre sin campo %s: %s" % (campo, sobre))
+        if sobre.get("estado") != "EN_HEAD" or sobre.get("blob") != blob_head:
+            fallos.append("sobre EN_HEAD: %s" % sobre)
+
         (repo / "x.txt").write_text("sucio\n")
         uno("add", "x.txt", cwd=repo, env=env)
-        blob_sucio = uno("rev-parse", "x.txt", cwd=repo, env=env)
+        # `rev-parse x.txt` devuelve la cadena "x.txt", no un oid: la sonda anterior pasaba
+        # por la razón equivocada. El blob sucio se pide con hash-object, como lo pide atcoder.py.
+        blob_sucio = uno("hash-object", "x.txt", cwd=repo, env=env)
         uno("reset", "-q", "HEAD", "x.txt", cwd=repo, env=env)
+        if not HEX.match(blob_sucio):
+            fallos.append("fixture: el blob sucio no es un oid (%r)" % blob_sucio)
         rc6, msg = instrumento(repo, "x.txt", blob_sucio)
         if rc6 != RC_DEFECTO or not msg.startswith("NO_REPRODUCIBLE"):
             fallos.append("instrumento sucio: %d %s" % (rc6, msg))
+        sobre_sucio = emitir_sobre(repo / "x.txt")
+        if sobre_sucio.get("estado") != "NO_REPRODUCIBLE" or sobre_sucio.get("blob") != blob_sucio:
+            fallos.append("sobre sucio: %s" % sobre_sucio)
+        if emitir_sobre(tmp / "fuera-de-git.py").get("estado") != "NO_MEDIDO":
+            fallos.append("sobre fuera de git debe ser NO_MEDIDO")
+        for rc_in, estado, rc_out in ((RC_OK, "NO_REPRODUCIBLE", RC_NO_REPRODUCIBLE),
+                                      (RC_OK, "NO_MEDIDO", RC_NO_MEDIDO),
+                                      (RC_OK, "EN_HEAD", RC_OK),
+                                      (RC_DEFECTO, "NO_REPRODUCIBLE", RC_DEFECTO)):
+            if _rc_estricto(rc_in, estado) != rc_out:
+                fallos.append("_rc_estricto(%d,%s) != %d" % (rc_in, estado, rc_out))
     except (OSError, subprocess.CalledProcessError, ValueError, KeyError) as exc:
         fallos.append("excepción: %s" % exc)
     finally:
@@ -312,11 +429,15 @@ def self_test() -> int:
         for f in fallos:
             print("FALLO · %s" % f)
         return RC_AUTOTEST
-    print("VERDE · 7 sondas: 4 estados de fila · publicadas y servidor ≠ todas · puntero ausente no degrada · 3 estados de instrumento")
+    print("VERDE · 11 sondas: 4 estados de fila · publicadas y servidor ≠ todas · puntero ausente no degrada "
+          "· 3 estados de instrumento · sobre automático de 6 campos · precedencia 1 > 8 > 2 > 0 "
+          "· --estricto de punta a punta")
     return RC_OK
 
 
-def main(argv: List[str]) -> int:
+def main(argv: Optional[List[str]] = None) -> int:
+    if argv is None:
+        argv = sys.argv[1:]
     p = argparse.ArgumentParser(prog="marco.py", description="audita la alcanzabilidad del marco de un censo")
     p.add_argument("--self-test", action="store_true")
     sub = p.add_subparsers(dest="cmd")
@@ -329,6 +450,8 @@ def main(argv: List[str]) -> int:
     a.add_argument("--ls-remote", metavar="auto|F",
                    help="`auto` mide los punteros del servidor con git ls-remote; F lee un fichero ya volcado")
     a.add_argument("--salida", help="escribe el resultado en JSON (p. ej. en custodia)")
+    a.add_argument("--estricto", action="store_true",
+                   help="RC 8 si el instrumento que mide no está en ningún commit")
 
     i = sub.add_parser("instrumento", help="¿el blob que produjo el censo está en un commit?")
     i.add_argument("--repo", required=True)
@@ -364,13 +487,20 @@ def main(argv: List[str]) -> int:
             return RC_ARGUMENTOS
         try:
             rc, res = auditar(censo, repo, alcance, punteros,
-                              auto=(ns.ls_remote == "auto"))
+                              auto=(ns.ls_remote == "auto"), estricto=ns.estricto)
         finally:
             if tmpdir:
                 shutil.rmtree(tmpdir, ignore_errors=True)
         if ns.salida:
             Path(ns.salida).write_text(json.dumps(res, indent=2, ensure_ascii=False) + "\n")
         print("marco · %s" % censo.name)
+        inst = res.get("instrumento") or {}
+        print("instrumento · %s %s · %s" % (inst.get("ruta", "?"),
+                                            (inst.get("blob") or "—")[:8],
+                                            inst.get("estado", "NO_MEDIDO")))
+        if ns.estricto and inst.get("rc"):
+            print("! instrumento no reproducible desde un clon: %s" % inst.get("detalle", ""),
+                  file=sys.stderr)
         if "cuenta" not in res:
             print("NO_MEDIDO · %s" % res.get("causa"))
             print("RC %d" % rc)

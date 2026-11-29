@@ -14,6 +14,8 @@ universo: entra por su propio namespace (`~/arena-lab`) y no exporta actas, huel
 | `atcoder.py escalera` | inversiones de dificultad por `problem_index`, con `cota95` y si certifica el 5 % | «0 inversiones» sin `p` es un falso verde: hacen falta 59 pares |
 | `atcoder.py cota` | si una cifra `k/p` se puede citar: exacta si es censo, `cota95` **prospectiva** si es muestra | sobre un universo enumerado la cota sustituye una certeza por una probabilidad que nadie sorteó |
 | `atcoder.py estado` | cota cumplida y AC sobre predicciones cerradas | el puntaje es del instrumento, no de la plataforma |
+| `marco.py auditar` | si el `oid` de cada fila de un censo lo alcanza quien clona: `todas` ⊋ `publicadas` ⊋ `servidor` | `git cat-file -e` dice que el objeto existe aquí, no que viaje en un clon |
+| `marco.py instrumento` | si el blob que produjo un censo o una regresión está en algún commit | un archivo sucio produce un número que nadie más puede reproducir |
 
 El CLI **se niega** a registrar un veredicto sin predicción previa (`RC 5`) y a abrir dos
 predicciones sobre el mismo problema (`RC 4`). Ese es el único mecanismo: si el orden no
@@ -29,6 +31,15 @@ python3 atcoder.py testigo
 python3 atcoder.py escalera abc
 python3 atcoder.py cota 35 1010 --universo muestra
 python3 atcoder.py estado
+./marco.py --self-test
+./marco.py auditar --censo <censo.json> --repo <repo> --ls-remote auto    # --estricto: RC 8 si el instrumento no está en un commit
+```
+
+Instalado sin clonar, un comando (requiere `uv`):
+
+```sh
+uvx --from git+https://github.com/alexisromtz-lab/arena-lab marco-audit auditar \
+    --censo <censo.json> --repo <repo> --ls-remote auto
 ```
 
 Caché en `~/.cache/arena-lab` (TTL 6 h), bitácora en `predicciones.jsonl`, sólo stdlib.
@@ -580,3 +591,38 @@ en `a7741b331b`; hoy **ningún ref lo alcanza**. `baseHEAD` registró la misma r
 hoy está vivo en `refs/heads/…` y en `refs/remotes/origin/…`. La rama se reescribió entre los dos
 cortes, y la coordenada que sobrevivió no es la del corte más reciente: es la del corte cuya base
 era otra. Ningún corte puede probar su propia vigencia; sólo el lector que corre después.
+
+## El sobre del instrumento, y el servicio en un comando (medido 29-nov-2026)
+
+El sidecar de un censo declaraba sus **entradas** (`punteros` 461 · `fdb7fce4f4e34d9e`, `medido_en`) y
+no declaraba **quién** lo midió. Un resultado sin esa coordenada se lee en todas partes y no se
+reproduce en ninguna: es el mismo defecto del sello contra el archivo que crece, un grado más arriba.
+
+`emitir_sobre()` emite en cada resultado `{ruta, blob, lineas, medido_en, estado, detalle}`, con el
+estado **medido** contra los commits —`EN_HEAD` · `EN_HISTORIA` · `NO_REPRODUCIBLE` · `NO_MEDIDO`—,
+nunca declarado. Un estado que se escribe en vez de medirse es una copia.
+
+**Dos preguntas, dos números.** `--estricto` añade `RC 8` (mismo código que `atcoder.py`) con
+precedencia `1 > 8 > 2 > 0`. Medido en la primera corrida real: el censo tiene 76 filas no
+alcanzables, el agregado sale `RC 1`, y **eso tapaba** que el instrumento venía sucio
+(`marco.py 66d4b206 · NO_REPRODUCIBLE`). Un escalar no responde dos preguntas: el resultado publica
+`instrumento.rc` por separado y el aviso sale por `stderr` aunque el agregado sea 1.
+
+**Un falso verde que ya estaba, y la sonda que lo deja de permitir.** La sonda 7 del self-test
+anterior calculaba el blob sucio con `git rev-parse x.txt`, que devuelve la cadena `"x.txt"` y no un
+oid — y la aserción `NO_REPRODUCIBLE` pasaba igual, por la razón equivocada. Ahora el blob se pide
+con `git hash-object` y una aserción exige que sea un oid (`HEX`). Es la misma clase que «un número
+sin locus»: texto que se lee como medida.
+
+| sonda | qué fija |
+|---|---|
+| `--self-test` | **11 sondas**: 4 estados de fila · `publicadas`/`servidor` ≠ `todas` · un puntero ausente no degrada a 0 · 3 estados de instrumento · sobre de 6 campos · precedencia `1 > 8 > 2 > 0` · `--estricto` de punta a punta |
+| falsificación A | sobre forzado a `EN_HEAD` → **RC 4** nombrando las tres sondas del sobre |
+| falsificación B | `_rc_estricto` neutralizado → **RC 4** nombrando la precedencia |
+
+Instalado con `uvx`, `marco.py` vive en un venv sin árbol git: ahí el sobre dice `NO_MEDIDO` y el RC
+`2`. Es el estado honesto —un instrumento instalado no tiene blob que citar— y por eso la receta que
+un tercero corre audita **su** repo y cita el blob de **su** herramienta, no el mío.
+
+Licencia: sin `LICENSE`, el código queda «todos los derechos reservados»; la decisión es del dueño y
+no se toma aquí.

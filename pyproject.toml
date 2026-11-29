@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "marco-audit"
+version = "0.1.0"
+description = "Audita si las coordenadas que publica un censo de repositorios las alcanza quien clona: tres alcances, cuatro estados por fila y el sobre del instrumento que midió."
+readme = "README.md"
+requires-python = ">=3.8"
+# Sin dependencias: git es el único instrumento, y ya está en la máquina que audita.
+dependencies = []
+keywords = ["git", "audit", "receipts", "reproducibility", "reachability"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Environment :: Console",
+  "Topic :: Software Development :: Quality Assurance",
+]
+
+[project.scripts]
+marco-audit = "marco:main"
+
+[project.urls]
+Homepage = "https://github.com/alexisromtz-lab/arena-lab"
+
+[tool.setuptools]
+# Layout plano: el módulo es el archivo, sin paquete que envolver.
+py-modules = ["marco"]
+
+[tool.setuptools.package-data]
+"*" = ["*.md"]
