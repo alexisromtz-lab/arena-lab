@@ -207,6 +207,29 @@ convención de `p`, y el 2,79 agrupado no describe a sus partes (**1,90** · **2
 común: **una `p` cuya unidad no se declara** —líneas o unidades— y un cociente que mezcla dos
 poblaciones.
 
+### El `join` es un operador con tres condiciones de admisión (medido 28-nov-2026)
+
+El `join` por `id` es lo único que separó composición de deriva en `platino-engine`, pero «comparar
+con `join`» no es todavía un criterio: se puede correr un `join` sobre dos objetos que **no son el
+mismo roster**, y entonces la partición es aritméticamente correcta y la conclusión falsa. Tres
+condiciones — las tres fallaron en las dos aplicaciones que se propusieron para este operador:
+
+| condición | qué la rompe | caso medido |
+|---|---|---|
+| clave estable **en la fila** de los dos cortes | la clave vive en el nombre del archivo o en el sobre del informe, no en la unidad | `censo_refs.py`: la fila es `rama · oid · commits_propios · parches_propios · clase · accion · protegida`. **No hay `ruta` ni `base_oid`**: el `join` disponible es por **`rama`**, y su variable de estado es `clase` |
+| los dos cortes **persisten** | el corte vive en `/tmp` | `/tmp/censo_top50_v0.10.4.json` **no existe**. En `platino-engine` el `join` fue posible porque `ancla_p8_pre` y `ancla_p8_post` están **versionadas** |
+| el roster **no es de plaza fija** | un Top-N, un leaderboard, un ranking | en un Top-50 re-rankeado, `A₂ \ A₁` es **rotación de ranking**, no baja del objeto: es roster móvil con el signo invertido |
+
+**Consecuencia para `censo_refs.py`.** El `join` entre dos censos es admisible y su clave es `rama`,
+pero el desenlace sano **destruye la fila**: `ACCION[FUSIONADA] = "podar"`, así que una rama fusionada
+se borra y el segundo censo ya no la ve — `bajas` no distingue «fusionada y borrada» de «borrada sin
+fusionar». El primer censo se persiste **antes** de podar. Es la misma condición que el `/tmp` por la
+misma razón: un corte que se destruye no es un corte.
+
+**Consecuencia para una población de plaza fija.** No se re-rankea el segundo corte: se **congelan
+las plazas del primero** y se re-mide a esos mismos miembros. Re-rankear mide la regla de ranking, no
+el objeto.
+
 ### Conjetura retirada como ley: `muestra` exige generador exógeno (prueba de régimen, no conteo)
 
 Las series que fallaron comparten forma: las unidades las pongo yo, así que el generador **reacciona**
