@@ -207,16 +207,17 @@ convención de `p`, y el 2,79 agrupado no describe a sus partes (**1,90** · **2
 común: **una `p` cuya unidad no se declara** —líneas o unidades— y un cociente que mezcla dos
 poblaciones.
 
-### El `join` es un operador con tres condiciones de admisión (medido 28-nov-2026)
+### El `join` es un operador con cuatro condiciones de admisión (medido 28-nov-2026)
 
 El `join` por `id` es lo único que separó composición de deriva en `platino-engine`, pero «comparar
 con `join`» no es todavía un criterio: se puede correr un `join` sobre dos objetos que **no son el
 mismo roster**, y entonces la partición es aritméticamente correcta y la conclusión falsa. Tres
-condiciones — las tres fallaron en las dos aplicaciones que se propusieron para este operador:
+condiciones sobre el **objeto** — las tres fallaron en las dos aplicaciones que se propusieron — más
+una cuarta sobre el **marco**, medida ejecutando el operador por primera vez sobre dos cortes propios:
 
-| condición | qué la rompe | caso medido |
+| condición sobre el objeto | qué la rompe | caso medido |
 |---|---|---|
-| clave estable **en la fila** de los dos cortes | la clave vive en el nombre del archivo o en el sobre del informe, no en la unidad | `censo_refs.py`: la fila es `rama · oid · commits_propios · parches_propios · clase · accion · protegida`. **No hay `ruta` ni `base_oid`**: el `join` disponible es por **`rama`**, y su variable de estado es `clase` |
+| clave estable **en la fila** de los dos cortes | la clave vive en el nombre del archivo o en el sobre del informe, no en la unidad | `censo_refs.py`: la fila publicada es `rama · oid · edad_dias · worktree · pr · commits_propios · parches_propios · contenida_en · clase · accion · protegida`. **No hay `ruta` ni `base_oid`**: el `join` disponible es por **`rama`** —única, 170/170— y su variable de estado es `clase` |
 | los dos cortes **persisten** | el corte vive en `/tmp` | `/tmp/censo_top50_v0.10.4.json` **no existe**. En `platino-engine` el `join` fue posible porque `ancla_p8_pre` y `ancla_p8_post` están **versionadas** |
 | el roster **no es de plaza fija** | un Top-N, un leaderboard, un ranking | en un Top-50 re-rankeado, `A₂ \ A₁` es **rotación de ranking**, no baja del objeto: es roster móvil con el signo invertido |
 
@@ -229,6 +230,45 @@ misma razón: un corte que se destruye no es un corte.
 **Consecuencia para una población de plaza fija.** No se re-rankea el segundo corte: se **congelan
 las plazas del primero** y se re-mide a esos mismos miembros. Re-rankear mide la regla de ranking, no
 el objeto.
+
+#### La cuarta: el marco se congela y se declara (medido sobre 170 ramas de `platino-labs`)
+
+`clase` no es estado de la rama: es una **sentencia**, `clase = J(estado, marco)` con
+`marco = (base, plazo, eje_pr, reloj)`. De los cuatro insumos, **tres son parámetros del instrumento**
+y el cuarto es el reloj; sólo las refs de git son el objeto. Cuatro censos del mismo repositorio en una
+ventana de cuatro minutos (`platino-labs`, base `origin/main` = `8e0a702a`, **170 ramas locales**,
+`plazo` 3,0 d), moviendo **un solo** insumo cada vez:
+
+| acto | insumo movido | transiciones de `clase` | otros campos con deriva |
+|---|---|---|---|
+| control nulo | ninguno | **0/170** | `edad_dias` 4/170 (reloj) · `oid` 1/170 (otra pestaña) |
+| `--sin-prs` | eje PR | **10/170**, las diez `CON_PR → …` | `pr` 10 · `accion` 10 |
+| `--base <HEAD>` | base | **14/170**, no monótonas (`FUSIONADA → EN_VUELO` **y** la vuelta) | `commits_propios` 43/170 · `parches_propios` 44/170 · `contenida_en` 1/170 |
+
+El control nulo es lo que convierte la tabla en medición: con marco idéntico, `clase`, `accion`,
+`commits_propios` y `contenida_en` cambian **0/170**, así que las 10 y las 14 son **100 % marco**, no
+ruido. Y el control ocupa **exactamente 64 231 B**, el mismo tamaño que el censo #1 con otro sha256:
+*mismo tamaño no es mismo censo*.
+
+Dos corolarios, ambos con lector en el propio instrumento:
+
+1. **La base se fija por OID, no por nombre de ref.** `origin/main` es un puntero móvil; `--base`
+   acepta un OID (probado con `b8c71ef76f57`), y es la única forma de que el segundo corte tenga el
+   marco del primero.
+2. **La clave es `rama`; `oid` es puntero móvil.** Otra pestaña hizo `commit` + `amend` + `rebase`
+   sobre una rama en 120 s (`20:58:27` → `21:00:23`) y el censo lo vio como `oid` nuevo. Un `join` con
+   clave `oid` leería ese `rebase` como **una baja más un alta**: dos eventos fantasma por un `amend`.
+   `marcar_redundantes` sí clasifica por `frozenset[oid]`, así que un linaje rebaseado queda como
+   deuda real y no como alias — coherente con la clave `rama`, no con la clave `oid`.
+
+`edad_dias` deriva sola 4/170 en 40 s: un `join` que compare esa columna mide el **reloj**. Es la
+misma regla que ya está en el corpus, un reloj de pared no es un reloj de duración.
+
+**Procedencia de los cuatro cortes.** Persistidos fuera del árbol en `~/.platino/custodia/`, con
+`censo_refs.py self-test` RC 0 y `censo` sin escrituras: `…-conprs.json` 64 231 B `21ab4e808b0a8729`
+· `…-sinprs.json` 64 357 B `672eb0c2be147710` · `…-baseHEAD.json` 64 299 B `bbc750b62d5b3288` ·
+`…-control.json` 64 231 B `d82be7d73b60c1bf`. El censo #1 existe: la condición 2 deja de ser una
+recomendación y pasa a tener **operando izquierdo**.
 
 ### Conjetura retirada como ley: `muestra` exige generador exógeno (prueba de régimen, no conteo)
 
