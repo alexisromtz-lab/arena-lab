@@ -8,12 +8,15 @@ impone el orden en el disco y se niega a cerrar lo que no se abrió.
   atcoder.py predecir  <problema> --minutos N ...   predicción ANTES de abrir el problema
   atcoder.py veredicto <problema> --resultado AC    cierre de una predicción abierta
   atcoder.py estado                                 abiertas y parejas cerradas
+  atcoder.py escalera [prefijo]                     monotonia de dificultad por concurso, con su cota
+  atcoder.py testigo                                integridad del terreno cacheado
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import math
 import os
 import sys
 import time
@@ -27,6 +30,11 @@ LOG = Path(os.environ.get("ARENA_LOG", str(Path(__file__).resolve().parent / "pr
 TTL = 6 * 3600
 UA = {"User-Agent": "arena-lab/0.1 (medicion local, un solo cliente)"}
 VEREDICTOS = ("AC", "WA", "TLE", "MLE", "RE", "CE")
+# Pares adyacentes minimos para que "0 inversiones" certifique una tasa <= 5 %.
+# Clopper-Pearson con 0 exitos: la cota es 1 - 0.05**(1/p), y baja del 5 % en p = 59.
+# Derivado, no copiado: si la regla del 5 % cambia, el umbral cambia solo.
+ALFA_INVERSION = 0.05
+PARES_MIN = next(p for p in range(1, 5000) if 1 - ALFA_INVERSION ** (1.0 / p) <= ALFA_INVERSION)
 
 RC_OK, RC_USO, RC_NO_MEDIDO, RC_YA_ABIERTA, RC_SIN_PREDICCION, RC_YA_CERRADA = 0, 2, 3, 4, 5, 6
 
@@ -66,22 +74,67 @@ def _problemas(contest_id: str, problems: List[Dict[str, Any]]) -> List[Dict[str
     return filas
 
 
-def _escalera(modelos: Dict[str, Any], problems: List[Dict[str, Any]], contest_id: str) -> Tuple[int, int]:
-    """Pares adyacentes de la escalera del concurso y cuantos invierten el orden.
+def _cota95(invs: int, pares: int) -> float:
+    """Cota superior 95 % (Clopper-Pearson) de la tasa de inversion.
 
-    Medido 28-nov-2026: dentro de una escalera disenada la dificultad es monotona
-    al 96.5 % (abc: 35/1010). Los `adt_*` son conjuntos curados, no escaleras
-    (adt_easy: 92/383), asi que la cifra viaja con cada prediccion en vez de
-    quedarse como advertencia en la cabeza de quien la midio.
+    Resuelve P(X <= invs | pares, t) = 0.05. Con invs = 0 colapsa a
+    1 - 0.05**(1/pares): hace falta pasar de PARES_MIN (59) para que la cota
+    baje del 5 %. Por debajo, "0 inversiones" no dice "escalera perfecta": con
+    6 pares deja la cota en 39 % y con 3 en 63 %, que es no decir nada.
     """
-    filas = [(p["problem_index"], p["id"]) for p in problems if p["contest_id"] == contest_id and _dif(modelos, p["id"]) is not None]
-    filas.sort(key=lambda x: (len(x[0]), x[0]))
+    if pares <= 0:
+        return 1.0
+    if invs >= pares:
+        return 1.0
+    log_alfa = math.log(ALFA_INVERSION)
+
+    def logcdf(t: float) -> float:
+        lt, l1t = math.log(t), math.log1p(-t)
+        terminos = [math.lgamma(pares + 1) - math.lgamma(i + 1) - math.lgamma(pares - i + 1)
+                    + i * lt + (pares - i) * l1t for i in range(invs + 1)]
+        tope = max(terminos)
+        return tope + math.log(sum(math.exp(x - tope) for x in terminos))
+
+    lo, hi = invs / pares, 1.0 - 1e-12
+    for _ in range(60):
+        medio = (lo + hi) / 2
+        if logcdf(medio) > log_alfa:
+            lo = medio
+        else:
+            hi = medio
+    return hi
+
+
+def _juicio(pares: int, invs: int) -> str:
+    """La escalera se publica con su cota: sin ella, 0/6 se lee como virtud."""
+    cota = 100 * _cota95(invs, pares)
+    objetivo = 100 * ALFA_INVERSION
+    if cota <= objetivo:
+        return "cota95 %.1f %% · certifica inversion <= %g %%" % (cota, objetivo)
+    falta = " (faltan %d pares)" % (PARES_MIN - pares) if invs == 0 and pares < PARES_MIN else ""
+    return "cota95 %.1f %% · NO certifica el %g %% de inversion%s" % (cota, objetivo, falta)
+
+
+def _escalera(modelos: Dict[str, Any], problems: List[Dict[str, Any]], prefijo: str) -> Tuple[int, int, int]:
+    """Pares adyacentes y cuantos invierten el orden, sumados por concurso.
+
+    `prefijo` acota la poblacion: "" (todo), "abc", "adt_easy". Medido
+    28-nov-2026: dentro de una escalera disenada la dificultad es monotona
+    (abc 35/1010) y los `adt_*` son conjuntos curados, no escaleras (92/383).
+    Un concurso suelto no sostiene la misma frase: abc486 da 0/6 y su cota95 es
+    39 %, asi que la salvedad viaja con la cota en vez de en la cabeza.
+    """
+    por_concurso: Dict[str, List[Tuple[str, str]]] = {}
+    for p in problems:
+        if p["contest_id"].startswith(prefijo) and _dif(modelos, p["id"]) is not None:
+            por_concurso.setdefault(p["contest_id"], []).append((p["problem_index"], p["id"]))
     pares = invs = 0
-    for (_, a), (_, b) in zip(filas, filas[1:]):
-        pares += 1
-        if _dif(modelos, a) > _dif(modelos, b):
-            invs += 1
-    return pares, invs
+    for filas in por_concurso.values():
+        filas.sort(key=lambda x: (len(x[0]), x[0]))
+        for (_, a), (_, b) in zip(filas, filas[1:]):
+            pares += 1
+            invs += _dif(modelos, a) > _dif(modelos, b)
+    return pares, invs, len(por_concurso)
 
 
 def _dif(modelos: Dict[str, Any], pid: str) -> Optional[float]:
@@ -159,7 +212,8 @@ def cmd_predecir(args: argparse.Namespace) -> int:
     if _abierta(filas, pid) is not None:
         print("RC %d · ya hay una predicción abierta para %s: se cierra antes de abrir otra" % (RC_YA_ABIERTA, pid), file=sys.stderr)
         return RC_YA_ABIERTA
-    pares, invs = _escalera(modelos, problems, sujeto["contest_id"])
+    pares, invs, _ = _escalera(modelos, problems, sujeto["contest_id"])
+    cota95 = _cota95(invs, pares)
     registro = {
         "tipo": "prediccion",
         "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -167,7 +221,8 @@ def cmd_predecir(args: argparse.Namespace) -> int:
         "concurso": sujeto["contest_id"],
         "dificultad": _dif(modelos, pid),
         "fuente_terreno": "kenkoooo/problem-models@%s" % blob_m,
-        "escalera": {"pares": pares, "inversiones": invs},
+        "escalera": {"pares": pares, "inversiones": invs,
+                     "cota95": round(cota95, 4), "certifica": cota95 <= ALFA_INVERSION},
         "minutos": args.minutos,
         "cota": args.cota,
         "complejidad": args.complejidad,
@@ -176,9 +231,24 @@ def cmd_predecir(args: argparse.Namespace) -> int:
         print(json.dumps(registro, ensure_ascii=False, sort_keys=True))
         return RC_OK
     _apuntar(registro)
-    print("abierta · %s · dif=%s · %.0f±%s min · %s · escalera %d/%d pares invertidos"
+    print("abierta · %s · dif=%s · %.0f±%s min · %s · escalera %d/%d pares invertidos · %s"
           % (pid, _fmt(registro["dificultad"]), args.minutos, args.cota,
-             args.complejidad, invs, pares))
+             args.complejidad, invs, pares, _juicio(pares, invs)))
+    return RC_OK
+
+
+def cmd_escalera(args: argparse.Namespace) -> int:
+    problems, _ = _cargar("problems")
+    modelos, blob_m = _cargar("problem-models")
+    pares, invs, concursos = _escalera(modelos, problems, args.prefijo)
+    print("fuente: kenkoooo/problem-models@%s · prefijo '%s' · %d concursos" % (blob_m, args.prefijo, concursos))
+    if pares == 0:
+        print("RC %d · el prefijo no tiene un solo par adyacente con dificultad medida" % RC_NO_MEDIDO, file=sys.stderr)
+        return RC_NO_MEDIDO
+    print("  pares adyacentes : %d" % pares)
+    print("  inversiones      : %d (%.2f %%)" % (invs, 100.0 * invs / pares))
+    print("  juicio           : %s" % _juicio(pares, invs))
+    print("  pares minimos    : %d (derivado: 1 - %g**(1/p) <= %g)" % (PARES_MIN, ALFA_INVERSION, ALFA_INVERSION))
     return RC_OK
 
 
@@ -306,6 +376,10 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     sub.add_parser("estado", help="predicciones abiertas y parejas cerradas").set_defaults(func=cmd_estado)
     sub.add_parser("testigo", help="integridad del terreno cacheado").set_defaults(func=cmd_testigo)
+
+    p_esc = sub.add_parser("escalera", help="monotonia de la dificultad dentro de cada concurso")
+    p_esc.add_argument("prefijo", nargs="?", default="", help="'abc', 'adt_easy'; vacio = todo")
+    p_esc.set_defaults(func=cmd_escalera)
 
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):

@@ -11,6 +11,7 @@ universo: entra por su propio namespace (`~/arena-lab`) y no exporta actas, huel
 | `atcoder.py predecir` | predicción de tiempo con `cota`, anclada al blob del terreno y a la escalera de su concurso | una predicción sin terreno no tiene `cota_error`, y una escala que no ordena no es cota |
 | `atcoder.py veredicto` | veredicto tipado (`AC`/`WA`/`TLE`/`MLE`/`RE`/`CE`) | el juez re-verifica; el ranking no |
 | `atcoder.py testigo` | integridad del caché: `slope<0` (4724 · sin slope 515, de ellos 411 **con** `difficulty` y 104 sin terreno), `discrimination>0` 4953/4953, `difficulty` ausente ⟺ sin ajuste IRT (286/286) | un testigo construido con fórmulas inventadas marcaría el 100 % como corrupto |
+| `atcoder.py escalera` | inversiones de dificultad por `problem_index`, con `cota95` y si certifica el 5 % | «0 inversiones» sin `p` es un falso verde: hacen falta 59 pares |
 | `atcoder.py estado` | cota cumplida y AC sobre predicciones cerradas | el puntaje es del instrumento, no de la plataforma |
 
 El CLI **se niega** a registrar un veredicto sin predicción previa (`RC 5`) y a abrir dos
@@ -24,6 +25,7 @@ python3 atcoder.py listar --n 1
 python3 atcoder.py predecir abc486_d --minutos 25 --cota 8 --complejidad "O(N log N)"
 python3 atcoder.py veredicto abc486_d --resultado AC --minutos 31
 python3 atcoder.py testigo
+python3 atcoder.py escalera abc
 python3 atcoder.py estado
 ```
 
@@ -40,20 +42,54 @@ CodinGame no entran todavía — sin terreno declarado no hay cota que declarar.
 ¿Ordena la dificultad publicada la escalera de su propio concurso? Pares adyacentes por
 `problem_index` con `problem-models@79b46e74ae8c` + `problems@633740828d98`:
 
-| población | inversiones / pares | tasa |
-|---|---|---|
-| global (1622 concursos) | 295 / 3308 | **8,92 %** |
-| `abc` | 35 / 1010 | **3,5 %** |
-| `arc` | 57 / 805 | 7,1 % |
-| `agc` | 41 / 342 | 12,0 % |
-| `adt_easy_*` | 92 / 383 | 24,0 % |
+| población | inversiones / pares | tasa | cota95 | veredicto |
+|---|---|---|---|---|
+| global (1622 concursos) | 295 / 3308 | **8,92 %** | 9,8 % | no certifica: ya supera el 5 % |
+| `abc` | 35 / 1010 | **3,47 %** | **4,6 %** | certifica ≤ 5 % |
+| `arc` | 57 / 805 | 7,08 % | 8,8 % | no |
+| `agc` | 41 / 342 | 11,99 % | 15,3 % | no |
+| `adt_easy_*` | 92 / 383 | 24,02 % | 27,9 % | no |
 
 El 8,92 % global **no** es un defecto de la escala: los `adt_*` (AtCoder Daily Training) son
 conjuntos curados de problemas arbitrarios, no escaleras diseñadas — `adt_all_20261117_1`
 tiene escalera `[787, 586, 2096, 2026]`. Dentro de una escalera diseñada la monotonía es del
-**96,5 %** (una inversión cada 29 pares). Por eso `predecir` graba `escalera` en cada
+**96,5 %** (una inversión cada 29 pares), y esa es la única frase de la tabla que sobrevive a
+su propia cota. Por eso `predecir` graba `escalera` **con `cota95` y `certifica`** en cada
 predicción: la salvedad viaja con el registro en vez de quedarse en la cabeza de quien la midió.
-`abc486` es monótono: `[-786, -425, 149, 676, 1208, 2149, 2573]`, 0/6.
+
+**Retractado el 28-nov-2026:** «`abc486` es monótono, 0/6» se leía como escalera perfecta y no
+lo es — es una frase sin cota. Su escalera es `[-786, -425, 149, 676, 1208, 2149, 2573]`, pero
+con 6 pares y 0 inversiones la cota95 es **39,3 %**: el dato es compatible con que uno de cada
+tres pares invierta. `abc486` sigue siendo **consistente** con monótono; lo que no es, es
+**evidencia**.
+
+## La cota de la escalera: 59 pares (derivado, no elegido)
+
+Con `k` inversiones en `p` pares, la cota superior exacta (Clopper-Pearson al 95 %) resuelve
+`P(X ≤ k | p, t) = 0,05`. Con `k = 0` colapsa a `1 − 0,05^(1/p)`:
+
+| pares `p` | 2 | 3 | 6 | 19 | 44 | **59** | 1010 |
+|---|---|---|---|---|---|---|---|
+| cota95 con 0 inversiones | 77,6 % | 63,2 % | 39,3 % | 14,6 % | 6,6 % | **4,95 %** | 0,30 % |
+
+De ahí `PARES_MIN = 59`, calculado en el módulo a partir de `ALFA_INVERSION = 0.05`: si la regla
+del 5 % cambia, el umbral cambia solo. **Una escalera de menos de 59 pares no puede certificar
+el 5 %**, haga lo que haga; publicar «0 inversiones» sin ese número es un falso verde.
+
+### Aplicarlo hacia afuera: las tres condiciones
+
+Una serie del corpus admite el detector de inversiones sólo si cumple las tres. Las tres
+poblaciones que se propusieron el 28-nov-2026 fallaron la medición, no el criterio:
+
+| condición | qué la rompe | caso medido |
+|---|---|---|
+| **n ≥ 59 pares adyacentes** | 3 etapas de embudo = 2 pares | dev.to `43→11→2` y outbound `12→5→0`: cota95 **77,6 %**; no deciden nada |
+| **una sola unidad** | `USD/cuenta-mes` ≠ `USD/job` ≠ `USD/repo` | `OFERTAS.md`: 4 precios numéricos (§2 500 · §4 150/350/600 · §7 400) en **3 unidades**; sólo los 3 tiers de §4 se ordenan entre sí ⇒ **2 pares** |
+| **orden declarado por el dueño** | el orden lo inventa el instrumento | los 4 con precio `NO_COTIZADO` no tienen eje: `NO_MEDIDO`, no «0 inversiones» |
+
+Corolario: el corpus no está fallando por falta de voluntad, sino por **forma** — sus series son
+cadenas de 3 etapas o conjuntos en unidades distintas, no sucesiones de ≥ 59 pares homogéneos.
+La condición no se cumple escribiendo un script: se cumple midiendo una serie que la cumpla.
 
 **Test degenerado, documentado para no repetirlo.** Ordenar los 4542 modelos con `intercept` y
 `difficulty` por `intercept` y partir los pares en intra/inter-concurso deja **3 pares
