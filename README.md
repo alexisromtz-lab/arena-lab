@@ -270,6 +270,23 @@ misma regla que ya está en el corpus, un reloj de pared no es un reloj de durac
 `…-control.json` 64 231 B `d82be7d73b60c1bf`. El censo #1 existe: la condición 2 deja de ser una
 recomendación y pasa a tener **operando izquierdo**.
 
+**El marco lo declara un sidecar, no el instrumento.** `censo()` publica `"base": "origin/main"` —un
+**nombre**, que mañana designa otro objeto— así que un corte persistido no prueba su propio marco.
+`censo_refs-platino-labs-20261128.manifest.json` (3 277 B) lo declara a mano: `base_oid` completo por
+corte, `eje_pr`, `plazo`, `sha256` del corte y el blob del instrumento que lo produjo. Ese blob es
+`ab76edf62bba`, **no** el de `origin/main` (`3839db37f94e`): la ventana es el árbol en `b8c71ef7`, dos
+commits sobre `origin/main` y 86 por detrás — **el árbol abierto no es el sujeto**. `origin/main` valía
+`8e0a702a` al empezar y al terminar los cuatro censos, así que el marco de los tres primeros es
+idéntico **de hecho**, no por convención. El sidecar se re-deriva de los cuatro JSON más
+`git rev-parse`: no hay estado oculto.
+
+**Locus abierto, con dueño.** La rama `p10-recibo-reproducible` ya añade `base_oid` al **plan de
+cosecha** (R26, «la base es un blob y no un nombre»), pero su `censo()` sigue devolviendo
+`"base": base` sin `base_oid`. Es el mismo invariante alcanzado por dos caminos independientes: el
+recibo reproducible lo exige **hacia dentro**, la admisión del `join` lo exige **hacia fuera**. En
+tanto el lector no exista dentro de `censo()`, el sidecar es el único lector — y por eso vive fuera del
+árbol, donde ningún `podar` lo alcanza.
+
 ### Conjetura retirada como ley: `muestra` exige generador exógeno (prueba de régimen, no conteo)
 
 Las series que fallaron comparten forma: las unidades las pongo yo, así que el generador **reacciona**
