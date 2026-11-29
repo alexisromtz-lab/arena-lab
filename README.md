@@ -119,6 +119,18 @@ tres situaciones que no se pueden tratar igual, y por eso `atcoder.py cota` **ex
 Publicar una cota sobre un censo no es conservador: es **cambiar una certeza por una probabilidad
 que nadie sorteó**, y encima con un número mayor que la verdad.
 
+### Barrido de incidencia — 28-nov-2026, `INVESTIGACION/` digesto `973715fc0ab8`
+
+Antes de construir un verificador de tasas hay que medir si el defecto existe. Población:
+los 23 archivos de `INVESTIGACION/` (7 133 líneas; SHA-256 `973715fc0ab8` sobre los nombres
+concatenados con su contenido). `README.md` queda **fuera** a propósito: este registro contiene sus
+propios ejemplos y contaminaría la población que mide. De **132** fracciones `k/p` con `k ≤ p`,
+**102 tienen `p < 59`** y **sólo 2 publican un porcentaje derivado** —`6/14 = 42,9 %`
+(`HIPOTESIS_CORPUS_EFICIENTE.md:638`) y `1/50 = 2 %` (`_CICLO.md:210`)—, y ambas son **censos** de
+conjuntos enumerados. Defectos en régimen de muestra: **0 de 102**. La disciplina que este operador
+formaliza ya se practicaba, así que el verificador **no se construye**: una tasa con `p < 59`
+publicada como muestra se ve a ojo, y `cota` ya emite el veredicto cuando aparezca.
+
 ### Predicción P5 — prospectiva, pre-registrada el 28-nov-2026
 
 La escalera ABC está certificada en pasado (**35/1010 = 3,47 %**). Como serie que sigue generándose,
