@@ -8,7 +8,7 @@ impone el orden en el disco y se niega a cerrar lo que no se abrió.
   atcoder.py predecir  <problema> --minutos N ...   predicción ANTES de abrir el problema
   atcoder.py veredicto <problema> --resultado AC    cierre de una predicción abierta
   atcoder.py estado                                 abiertas y parejas cerradas
-  atcoder.py sello                                  el sobre del manifiesto contra la línea 1
+  atcoder.py sello [--estricto]                     el sobre contra la línea 1; --estricto exige marco en un commit
   atcoder.py escalera [prefijo]                     monotonia de dificultad por concurso, con su cota
   atcoder.py cota <k> <p> --universo censo|muestra|dependencia   si una cifra k/p se puede citar, y con que tenor
   atcoder.py testigo                                integridad del terreno cacheado
@@ -44,6 +44,9 @@ PARES_MIN = next(p for p in range(1, 5000) if 1 - ALFA_INVERSION ** (1.0 / p) <=
 RC_OK, RC_USO, RC_NO_MEDIDO, RC_YA_ABIERTA, RC_SIN_PREDICCION, RC_YA_CERRADA = 0, 2, 3, 4, 5, 6
 # El registro no puede fechar su propio marco si la fila no declara qué binario la escribió.
 RC_SELLO_ROTO = 7
+# El sello prueba que la fila declara su marco; no que ese marco sea alcanzable desde un
+# commit. Un blob suelto vive en el ODB hasta el gc: un tercero que clona no lo recibe.
+RC_NO_REPRODUCIBLE = 8
 
 
 def _bajar(nombre: str) -> Path:
@@ -182,6 +185,50 @@ def _instrumento() -> Dict[str, Any]:
             "lineas": len(ruta.read_text(encoding="utf-8").splitlines())}
 
 
+def _reproducible(blob: str) -> Tuple[str, str]:
+    """¿Un tercero que clona el repo obtiene este blob en esta ruta?
+
+    `_apuntar` mide el blob del árbol de trabajo: honesto, pero si el archivo corría
+    sucio ese blob no está en ningún commit y la fila no la puede reproducir nadie más.
+    `git cat-file -e` no sirve de prueba —un blob suelto sobrevive hasta el gc—: se exige
+    que algún commit lo tenga en `rel`. Cuatro estados, y sólo uno es "no sobrevive".
+
+    Límite declarado: mide la ruta actual del archivo; un renombrado anterior a la fila
+    devuelve EN_HISTORIA o NO_REPRODUCIBLE, nunca un 0 falso.
+    """
+    ruta = Path(__file__).resolve()
+    try:
+        tope = subprocess.run(["git", "-C", str(ruta.parent), "rev-parse", "--show-toplevel"],
+                              capture_output=True, text=True, check=True).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        return "NO_MEDIDO", "sin árbol git: no hay contra qué medir alcanzabilidad"
+    try:
+        rel = ruta.relative_to(Path(tope)).as_posix()
+    except ValueError:
+        return "NO_MEDIDO", "%s vive fuera de %s" % (ruta.name, tope)
+
+    def en(rev: str) -> Optional[str]:
+        try:
+            salida = subprocess.run(["git", "-C", tope, "rev-parse", "%s:%s" % (rev, rel)],
+                                    capture_output=True, text=True, check=True).stdout.strip()
+        except (OSError, subprocess.CalledProcessError):
+            return None
+        return salida or None
+
+    if en("HEAD") == blob:
+        return "EN_HEAD", "HEAD:%s = %s" % (rel, blob[:8])
+    try:
+        historia = subprocess.run(["git", "-C", tope, "rev-list", "--all", "--", rel],
+                                  capture_output=True, text=True, check=True).stdout.split()
+    except (OSError, subprocess.CalledProcessError):
+        return "NO_MEDIDO", "sin historia para %s" % rel
+    for rev in historia:
+        if en(rev) == blob:
+            return "EN_HISTORIA", "%s:%s = %s (HEAD ya no lo tiene)" % (rev[:8], rel, blob[:8])
+    return "NO_REPRODUCIBLE", "blob %s no está en ningún commit de %s (%d commits tocados)" % (
+        blob[:8], rel, len(historia))
+
+
 def _apuntar(registro: Dict[str, Any]) -> None:
     # setdefault, no asignación: ninguna fila sale sin marco, y quien ya lo declaró manda.
     registro.setdefault("instrumento", _instrumento())
@@ -189,7 +236,7 @@ def _apuntar(registro: Dict[str, Any]) -> None:
         salida.write(json.dumps(registro, ensure_ascii=False, sort_keys=True) + "\n")
 
 
-def _sello() -> Tuple[int, List[str]]:
+def _sello(estricto: bool = False) -> Tuple[int, List[str]]:
     """Contrasta el sobre del manifiesto contra el log EN USO.
 
     Dos coordenadas, y sólo una caduca: el manifiesto sella `sha256(línea 1)` porque
@@ -198,6 +245,9 @@ def _sello() -> Tuple[int, List[str]]:
     pueden declarar su instrumento sin romperla); las posteriores tienen que declararlo.
 
     Un manifiesto que sella otro archivo no dice nada de éste: NO_MEDIDO, nunca 0.
+
+    `estricto` añade la segunda pregunta: ¿ese marco lo tiene un commit? Precedencia
+    declarada: 7 (registro no cuadra) > 8 (marco no reproducible) > 3 (no medible) > 0.
     """
     if not MANIFIESTO.exists():
         return RC_NO_MEDIDO, ["sin manifiesto en %s" % MANIFIESTO]
@@ -225,8 +275,29 @@ def _sello() -> Tuple[int, List[str]]:
                             % (n, fila.get("tipo"), fila.get("problema")))
     if defectos:
         return RC_SELLO_ROTO, defectos
-    return RC_OK, ["sello íntegro · línea 1 %s · %d filas · prefijo sellado %d"
-                   % (digest[:8], len(filas), selladas)]
+    if estricto:
+        rotos: List[str] = []
+        sin_medir: List[str] = []
+        en_historia: List[str] = []
+        for n, fila in enumerate(filas[selladas:], start=selladas + 1):
+            blob = (fila.get("instrumento") or {}).get("blob") or ""
+            if not blob or blob == "NO_MEDIDO":
+                continue  # ya es defecto del sello, no del estricto
+            estado, detalle = _reproducible(blob)
+            if estado == "NO_REPRODUCIBLE":
+                rotos.append("línea %d · %s" % (n, detalle))
+            elif estado == "NO_MEDIDO":
+                sin_medir.append("línea %d · %s" % (n, detalle))
+            elif estado == "EN_HISTORIA":
+                en_historia.append("línea %d · %s" % (n, detalle))
+        if rotos:
+            return RC_NO_REPRODUCIBLE, rotos
+        if sin_medir:
+            return RC_NO_MEDIDO, sin_medir
+    else:
+        en_historia = []
+    return RC_OK, ["sello íntegro · línea 1 %s · %d filas · prefijo sellado %d%s"
+                   % (digest[:8], len(filas), selladas, " · marco reproducible" if estricto else "")] + en_historia
 
 
 def _cerrada(filas: List[Dict[str, Any]], pid: str) -> bool:
@@ -337,6 +408,11 @@ def cmd_veredicto(args: argparse.Namespace) -> int:
     if rc_sello == RC_NO_MEDIDO:
         print("NO_MEDIDO · sello no medible (%s): se anexa sin verificar" % lineas_sello[0], file=sys.stderr)
     esperado = prediccion["minutos"]
+    instrumento = _instrumento()
+    estado_marco, detalle_marco = _reproducible(instrumento["blob"])
+    if estado_marco != "EN_HEAD":
+        print("aviso · la fila declara %s, pero %s: comitea atcoder.py si el recibo tiene que sobrevivirte"
+              % (instrumento["blob"][:8], detalle_marco), file=sys.stderr)
     registro = {
         "tipo": "veredicto",
         "ts": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
@@ -345,6 +421,7 @@ def cmd_veredicto(args: argparse.Namespace) -> int:
         "minutos_reales": args.minutos,
         "minutos_predichos": esperado,
         "dentro_de_cota": abs(args.minutos - esperado) <= prediccion["cota"],
+        "instrumento": instrumento,
     }
     _apuntar(registro)
     marca = "DENTRO" if registro["dentro_de_cota"] else "FUERA"
@@ -353,7 +430,7 @@ def cmd_veredicto(args: argparse.Namespace) -> int:
 
 
 def cmd_sello(args: argparse.Namespace) -> int:
-    rc, lineas = _sello()
+    rc, lineas = _sello(estricto=getattr(args, "estricto", False))
     for linea in lineas:
         print(("! " if rc else "  ") + linea, file=sys.stderr if rc else sys.stdout)
     return rc
@@ -491,7 +568,10 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_ver.set_defaults(func=cmd_veredicto)
 
     sub.add_parser("estado", help="predicciones abiertas y parejas cerradas").set_defaults(func=cmd_estado)
-    sub.add_parser("sello", help="el sobre del manifiesto contra la línea 1 y el marco de cada fila").set_defaults(func=cmd_sello)
+    p_sello = sub.add_parser("sello", help="el sobre del manifiesto contra la línea 1 y el marco de cada fila")
+    p_sello.add_argument("--estricto", action="store_true",
+                         help="además exige que el blob del marco esté en un commit (RC 8 si no)")
+    p_sello.set_defaults(func=cmd_sello)
     sub.add_parser("testigo", help="integridad del terreno cacheado").set_defaults(func=cmd_testigo)
 
     p_esc = sub.add_parser("escalera", help="monotonia de la dificultad dentro de cada concurso")

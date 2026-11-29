@@ -88,7 +88,43 @@ log → `3`; `veredicto` sobre sello roto → `7` con 1 fila antes y 1 después.
 
 Y la regresión canónica sigue en `2 0 3 0 4 5 0 6 2 0` (10/10) **con las dos escrituras marcadas**,
 porque `ARENA_LOG` apunta a un desechable que el manifiesto no sella: `NO_MEDIDO`, se anexa, y el
-`predicciones.jsonl` vivo no se toca.
+`predicciones.jsonl` vivo no se toca. Desde el 28-nov-2026 esa lista es `regresion.sh`, no prosa (§
+*La regresión canónica deja de ser prosa*).
+
+### El marco tiene que estar en un commit, o no sobrevive al clon
+
+`sello` prueba que la fila **declara** su marco. No probaba que el blob declarado exista para otro:
+`git hash-object` mide el árbol de trabajo, así que un cierre hecho con `atcoder.py` sucio produce una
+fila honesta e **irreproducible**, y `git cat-file -e` no lo detecta —un blob suelto vive en el ODB
+hasta el `gc`—. `sello --estricto` exige que **algún commit** tenga ese blob en la ruta del
+instrumento, y devuelve cuatro estados, no dos:
+
+| estado | significado | `--estricto` |
+|---|---|---|
+| `EN_HEAD` | `HEAD:atcoder.py` = el blob de la fila | 0 |
+| `EN_HISTORIA` | lo tiene un commit anterior, `HEAD` ya no | 0, y dice cuál (`14eee890:… = 1515b453`) |
+| `NO_REPRODUCIBLE` | sólo está en el árbol de trabajo | **8**, cero escrituras |
+| `NO_MEDIDO` | sin árbol git, o el archivo vive fuera | **3**, nunca 0 |
+
+Precedencia declarada: `7` (registro no cuadra) > `8` (marco no reproducible) > `3` (no medible) > `0`.
+Y `cmd_veredicto` avisa **antes** de anexar cuando el blob no está en `HEAD` —«comitea atcoder.py si el
+recibo tiene que sobrevivirte»— porque la fila no se puede deshacer. Falsificado 28-nov-2026 sobre
+`/tmp/estricto/`: instrumento sin comitear → `8` con 2 filas; el mismo log apuntando a `2c0d1d1fa77a`
+→ `0 · marco reproducible`; a `1515b453387b` → `0` con la línea que nombra el commit; copia del script
+en `/tmp` → `3`. El log vivo terminó en 1 fila / `b56808be`, como empezó.
+
+### La regresión canónica deja de ser prosa
+
+La secuencia `2 0 3 0 4 5 0 6 2 0` estaba publicada y **no tenía archivo**: diez rutas que sólo podía
+reproducir quien las recordara. Es el mismo defecto del sello sin lector, en su tercera instancia —
+convención sin lector—, así que se codificó en `regresion.sh`, hermética: copia la caché a un
+desechable y le refresca el mtime (sin red, sin TTL), y apunta `ARENA_LOG` ahí. Compara la secuencia
+contra la publicada, e imprime la salida de la ruta que no cuadra. Cierra comprobando lo único que de
+verdad importa: que la línea 1 del registro **vivo** sea la misma antes y después.
+
+Medido 28-nov-2026: `VERDE · 10/10 · registro vivo intacto` (RC 0), desechable con 2 filas. Falsificado
+sobre una copia del repo con un código esperado cambiado: `DIFERENCIA` en la ruta 10, RC **1**, y ni
+una línea `VERDE` — un comparador que siempre acierta no es lector.
 
 ### La regresión canónica falsifica la observación #1
 
