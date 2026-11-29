@@ -76,14 +76,21 @@ De ahí `PARES_MIN = 59`, calculado en el módulo a partir de `ALFA_INVERSION = 
 del 5 % cambia, el umbral cambia solo. **Una escalera de menos de 59 pares no puede certificar
 el 5 %**, haga lo que haga; publicar «0 inversiones» sin ese número es un falso verde.
 
+`_cota95` está re-verificada el 28-nov-2026 contra Clopper-Pearson exacto con `Fraction` (sin
+flotantes en la cola binomial): desvío máximo **6,1e-16**, cruce en `p=58 → 5,034 %` y
+`p=59 → 4,951 %`, monótona en `p` y en `k`. La bisectación con `lgamma` no es una aproximación
+de la ley: es la ley.
+
 ### Aplicarlo hacia afuera: las tres condiciones
 
-Una serie del corpus admite el detector de inversiones sólo si cumple las tres. Las tres
-poblaciones que se propusieron el 28-nov-2026 fallaron la medición, no el criterio:
+Una serie del corpus admite el detector de inversiones sólo si cumple las tres. La cuarta fila
+no es una condición: es la trampa de notación que anula a las tres. Las poblaciones que se
+propusieron el 28-nov-2026 fallaron la medición, no el criterio:
 
 | condición | qué la rompe | caso medido |
 |---|---|---|
-| **n ≥ 59 pares adyacentes** | 3 etapas de embudo = 2 pares | dev.to `43→11→2` y outbound `12→5→0`: cota95 **77,6 %**; no deciden nada |
+| **`p` ≥ 59 pares adyacentes** | 3 etapas de embudo = 2 pares | dev.to `43→11→2` y outbound `12→5→0`: cota95 **77,6 %**; no deciden nada |
+| **`p` cuenta pares, no elementos** | `p = Σ(nᵢ−1)` por cadena: un nodo por cadena da `p = 0` | `ahc`: **66 concursos → 1 par** (cota95 95,0 %); `abc`: 484 concursos → 1010 pares |
 | **una sola unidad** | `USD/cuenta-mes` ≠ `USD/job` ≠ `USD/repo` | `OFERTAS.md`: 4 precios numéricos (§2 500 · §4 150/350/600 · §7 400) en **3 unidades**; sólo los 3 tiers de §4 se ordenan entre sí ⇒ **2 pares** |
 | **orden declarado por el dueño** | el orden lo inventa el instrumento | los 4 con precio `NO_COTIZADO` no tienen eje: `NO_MEDIDO`, no «0 inversiones» |
 
