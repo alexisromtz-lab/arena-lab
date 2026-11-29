@@ -187,7 +187,22 @@ unidades con **0 desapariciones** (creció conteniendo al anterior) y los fallos
 resta: `k` sube por crecimiento, no por daño, y `k/p` con `p` distinto mide dos objetos distintos. Ahí
 `k` no es estadístico; sólo `k/p` sobre roster fijo lo es.
 
-Conclusión: `cota` **no tiene segundo hogar en esta máquina hoy**. No se construye nada.
+Conclusión: `cota` **no tiene segundo hogar en esta máquina hoy**. No se construye nada. Y conviene
+decir su límite de alcance: `cota` es **sin estado** y ve un solo par `(k, p)`, así que **no puede
+detectar** un roster móvil. Esa regla es del lector, no del instrumento.
+
+### Conjetura abierta: `muestra` exige generador exógeno (1 caso, todavía no es patrón)
+
+Las series que fallaron comparten forma: las unidades las pongo yo, así que el generador **reacciona**
+a lo que mido y no hay extracciones intercambiables — `dependencia`, no `muestra`. La única serie que
+certifica en toda la máquina, la escalera ABC (`35/1010 = 3,47 %`), es también la única cuyas unidades
+**no escribo yo**: los problemas los pone otro. Condición **necesaria, no suficiente** — `abc486`
+también es exógeno y falla por tamaño (`0/6`, cota95 39,3 %). Si la conjetura se sostiene, `muestra`
+tiene un solo hogar legítimo en una máquina de un solo autor: **el futuro pre-registrado** y los
+generadores de fuera (AtCoder, PyPI, repos de terceros).
+
+No es ley: hay **un** caso a favor y A0.12 exige dos. Falsador: una serie endógena —escrita por mí—
+que certifique una cota de `muestra`. Si aparece, la conjetura muere.
 
 ## Testigo descartado (medido 28-nov-2026, `problem-models@79b46e74ae8c`)
 
