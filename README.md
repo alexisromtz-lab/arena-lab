@@ -508,3 +508,75 @@ Relacionar `intercept` con `difficulty` **no** es un testigo válido en este arc
 `intercept` vive en [5.137, 15.766] (cero casos ≥ 400) y `difficulty` no es monótona en él
 (2275 de 4541 pares adyacentes violan el orden; r = 0.83 global, ruido local). La fórmula
 `d = 400·(1 − ln(400/intercept))` da error absoluto mediano de **2317** puntos (p90 3854).
+
+## Marco alcanzable: tres predicados, no uno (medido 29-nov-2026)
+
+`censo_refs.py` publica 170 filas con `rama` y `oid`. Que el `oid` exista en **mi** ODB no dice nada
+sobre si un tercero puede obtenerlo: un objeto suelto sobrevive hasta el `gc` y nunca llega a un
+clon. `marco.py` mide la única pregunta que sí es de terceros —**¿algún commit mapea `ruta → blob`
+en un ref publicado?**— y encuentra que la respuesta depende de qué se llame «publicado»:
+
+| corte | `todas` | `publicadas` | `servidor` |
+|---|---|---|---|
+| baseHEAD | 168 | 99 | **94** |
+| control | 168 | 99 | **94** |
+| conprs | 167 | 98 | **93** |
+| sinprs | 167 | 98 | **93** |
+
+- **`todas`** — refs del clon: `refs/heads`, `refs/remotes`, `refs/pr`, tags. 168 de 170.
+- **`publicadas`** — `refs/remotes` + `refs/tags` del clon. **Sobrestima** por 5 filas, y la causa es
+  medible: esas 5 no tienen punta en el servidor pero sí un ref de seguimiento de PR
+  (`refs/pr/12` + `refs/remotes/pr-triage/12` · `refs/remotes/pr/319` + `refs/remotes/prhead/319` ·
+  `refs/remotes/pr/437` · `refs/remotes/pr/448` · `refs/remotes/pr/450`), familia que un `git clone`
+  normal no recibe. Además retiene ramas borradas en el servidor y aún no podadas.
+- **`servidor`** — punteros de `git ls-remote --heads --tags origin` (461, sha `fdb7fce4f4e34d9e`):
+  lo que un `git clone` normal recibe. **Este es el predicado que decide.**
+
+Descomposición exacta de las 76 filas no alcanzables por el servidor (baseHEAD, `69 + 5 + 2 = 76`):
+**69** se alcanzan solo por un ref local · **5** solo por un ref de seguimiento de PR · **2** no las
+alcanza ningún ref — mueren en el próximo `gc`.
+En `conprs`/`sinprs` son 3, y la tercera está identificada: `worker/macbookair/asiento-sin-pieza-20261129`
+entra al corte con `pr` y sale sin él — es la misma historia vista desde dos clasificadores, no un
+objeto nuevo.
+
+**La igualdad de refs no es alcanzabilidad.** Una versión anterior comparaba `ref == oid` y daba
+`rama_local_sin_publicar 93 · ref_remota_distinta 72 · punta_local_movida 4 · rama_muerta 1`: se
+descartó porque un `oid` registrado puede ser **ancestro** de la punta remota y seguir siendo
+alcanzable. Las causas se derivan por diferencia de conjuntos (`oid ∈ todas \ servidor`), no por
+igualdad.
+
+**Falsificado, no supuesto.** `--self-test` corre 7 sondas sobre un repo desechable (`GIT_CONFIG_GLOBAL=/dev/null`,
+`HOME` temporal) y pasa a RC 4 si (a) el clasificador se fuerza a `EN_REF`, o (b) `servidor` se
+sustituye por `rev-list --all`. Ambas falsificaciones medidas: RC 4 nombrando la sonda.
+
+```sh
+./marco.py --self-test                                             # VERDE · 7 sondas
+./marco.py auditar --censo <censo.json> --repo <repo> --ls-remote auto \
+                    --salida ~/.platino/custodia/marco-censo-<fecha>-<corte>.json
+./marco.py instrumento --repo <repo> --ruta tools/censo_refs.py --blob <oid>
+```
+
+Estados de fila: `EN_REF` · `SOLO_EN_ODB` · `AUSENTE` · `NO_MEDIDO`. Estados de instrumento (mismo
+vocabulario que `atcoder.py`): `EN_HEAD` · `EN_HISTORIA` · `NO_REPRODUCIBLE` · `NO_MEDIDO`.
+RC: `0` · `1` defecto · `2` NO_MEDIDO (nunca degrada a 0) · `3` argumentos · `4` self-test.
+
+**Divergencia declarada, no resuelta.** El censo se produjo con `tools/censo_refs.py` blob
+`ab76edf6`; `origin/main:tools/censo_refs.py` es `3839db37`. Ambos son **alcanzables** —`ab76edf6`
+aparece en 84 commits, `3839db37` en 3—, así que el defecto no es que el instrumento desaparezca:
+es que el censo no lo declara dentro de sus filas y hay **dos instrumentos vivos** con el mismo
+nombre de ruta. El `base` tampoco es homogéneo: `conprs`/`sinprs`/`control` declaran
+`origin/main 8e0a702a` (ya movido a `bf430165`), mientras `baseHEAD` declara `b8c71ef7`, un commit
+publicado bajo `integracion/cosecha-22-20261128` — **no** es `origin/main`. Por eso `baseHEAD` no es
+un corte comparable con los otros tres, aunque tenga la misma forma.
+
+**La cifra publicada es estable; la frescura no.** Entre dos corridas separadas por 12 minutos
+(2026-11-28 23:23:51 → 23:35:41 -0600), otra pestaña empujó (`publicadas` 6 728 → 6 729 commits,
+`servidor` 6 565 → 6 566) y **los tres conteos no se movieron: 168 · 99 · 94**. Esa es la prueba de
+que la tabla mide una propiedad del censo y no el reloj: por eso se publica el conteo con su
+instante, y no el instante solo.
+
+**Un corte es una foto de un sujeto móvil.** `conprs` registró `worker/macbookair/asiento-sin-pieza-20261129`
+en `a7741b331b`; hoy **ningún ref lo alcanza**. `baseHEAD` registró la misma rama en `54bbeb6c9e`, y
+hoy está vivo en `refs/heads/…` y en `refs/remotes/origin/…`. La rama se reescribió entre los dos
+cortes, y la coordenada que sobrevivió no es la del corte más reciente: es la del corte cuya base
+era otra. Ningún corte puede probar su propia vigencia; sólo el lector que corre después.
