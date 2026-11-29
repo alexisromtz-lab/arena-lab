@@ -54,6 +54,31 @@ herramienta de otro—, así que se enuncia como convención: **cuando un regist
 una herramienta que no estampa su blob, el sobre va al lado, y la fila sellada no se reescribe jamás.**
 El esquema v2 (con `instrumento`) aplica desde la fila 2; la fila 1 no se toca.
 
+### El sello va contra la línea, no contra el archivo
+
+`_apuntar()` (`atcoder.py:161`) abre el log en modo `a`, y `cmd_veredicto` (`:256`) no reescribe la
+predicción: **anexa** una fila `tipo: "veredicto"`. La línea 1 es inmutable por construcción, así que
+`sha256(archivo)` caduca en el primer cierre y `sha256(línea 1)` no caduca nunca:
+
+    head -1 predicciones.jsonl | shasum -a 256   # b56808bed9b6… y sigue igual tras N cierres
+
+Hoy las dos digests coinciden sólo porque hay una fila. El sobre sellaba la que caduca; el manifiesto
+declara ahora las dos, y la que vale es la de la línea. Al cerrar, la copia nueva lleva la digest del
+**archivo** y la de pre-registro conserva la de la **línea**: las dos coexisten porque difieren.
+
+### La regresión canónica falsifica la observación #1
+
+Las 10 rutas de regresión usan `abc486_d` como terreno, y la séptima es
+`veredicto abc486_d --resultado AC --minutos 38` → **RC 0 con escritura**. Corrida sobre el registro
+vivo, cierra la observación #1 con un tiempo que nadie midió. Mientras exista una predicción abierta,
+la regresión se corre **con el log desviado**; `ARENA_LOG` (`:30`) ya lo permite, así que no hay que
+tocar el instrumento:
+
+    ARENA_LOG=/tmp/arena-reg.jsonl python3 atcoder.py ...
+
+Medido 28-nov-2026 @ `09f274c`: `2 0 3 0 4 5 0 6 2 0` (10/10) con las dos escrituras en el archivo
+desechable, y `predicciones.jsonl` de vuelta en 1 fila / 321 B / `b56808be`.
+
 ## Frontera
 
 AtCoder es **evidencia** porque publica dificultad antes de la corrida. Codeforces y LeetCode
