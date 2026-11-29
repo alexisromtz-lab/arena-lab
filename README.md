@@ -101,12 +101,25 @@ cadenas de 3 etapas o conjuntos en unidades distintas, no sucesiones de ≥ 59 p
 La condición no se cumple escribiendo un script: se cumple midiendo una serie que la cumpla.
 
 **El caso que más se parece y tampoco cumple: los `--self-test`.** Medido el 28-nov-2026 sobre los
-48 repositorios de la máquina: 14 documentan `--self-test`, 8 publican su `n/n`, y **4 superan los 59**
-(`exact-lattice-quantiles` 200 · `merge-lattice-governor` 276 · `la-auditora` 480 · `platino-labs` 65).
+48 repositorios de la máquina (`.git` como directorio; los 7 worktrees quedan fuera porque son el
+mismo sujeto): **14** tienen el flag en **código versionado**, y de esos **uno solo publica un conteo**
+—`exact-lattice-quantiles`, **136 checks**—. `platino-labs` lo documenta para un solo script
+(`sim/gate_workflows_ci.py`), no para el repo; `la-auditora` publica *qué* comprueba (`3 SCC, 2 cyclic
+SCC`), no cuántas.
 Ninguno es población: las comprobaciones las **enumera el autor**, no se sortean del espacio de
-defectos, así que caen en `dependencia` y no en `muestra`. Un self-test de 480 no es 24 veces más
-evidencia que uno de 8 sobre los defectos que a nadie se le ocurrieron — los dos observaron **cero**
-fallos de esa clase. `p` grande no repara unidades que no son intercambiables.
+defectos, así que caen en `dependencia` y no en `muestra`. Un self-test de 136 checks no es 45 veces
+más evidencia que uno de 3 sobre los defectos que a nadie se le ocurrieron — los dos observaron **cero**
+fallos de esa clase. `p` grande no repara unidades que no son intercambiables, y aquí ni siquiera hay
+`p` grande que enseñar.
+
+**Lo que este párrafo corrige de sí mismo.** Su versión anterior decía «8 publican su `n/n`, 4 superan
+los 59 (200 · 276 · 480 · 65)». Esos cuatro números **no se reproducen desde ningún README**: eran
+salida de corrida registrada como propiedad del objeto, que es `ESTADO TRANSITORIO NO ES ESTADO DEL
+OBJETO`. Tres extractores dieron 8 · 12 · 3; un número que depende del extractor no es medición. Se
+retiran. Y el censo saltó de 14 a 15 mientras este archivo lo contaba, porque `arena-lab` pasó a
+**mencionar** `--self-test` sin tenerlo: el registro se volvió miembro de la población que mide. Lo
+que contamina es la palabra, no el número; el criterio que separa es *flag en código versionado*, y
+con él `arena-lab` sale `NO` y el censo vuelve a **14**.
 
 **Test degenerado, documentado para no repetirlo.** Ordenar los 4542 modelos con `intercept` y
 `difficulty` por `intercept` y partir los pares en intra/inter-concurso deja **3 pares
@@ -145,6 +158,36 @@ La escalera ABC está certificada en pasado (**35/1010 = 3,47 %**). Como serie q
 la cota se puede someter a prueba hacia adelante: con los próximos 59 pares (`p = 1069`), el
 certificado del 5 % **sobrevive hasta 6 inversiones nuevas** (`41/1069 → 4,948 %`) y **se revoca con 7**
 (`42/1069 → 5,052 %`). Bajo la tasa actual, `P(≥7 en 59) = 0,4 %`: un revocamiento sería noticia, no ruido.
+
+### H-34 — el segundo hogar que no existe (medido 28-nov-2026)
+
+Se propuso buscar, en los repositorios sin `--self-test`, una serie longitudinal que diera a
+`cota --universo muestra` su segundo hogar. La sonda se hizo en lectura pura sobre los **48** repos,
+y el criterio de tamaño se descartó **antes** de correrla: «≥ 59 filas» es el error `p = elementos`
+que ya se falsificó arriba. Se midió topología, no longitud.
+
+- **4 repos** tienen `*.jsonl`/`*.tsv` versionado de ≥ 59 filas, y **3 son `litellm` vendorizado**:
+  `litellm-doc` y `litellm-ttl` traen los mismos seis archivos (`texts.jsonl` 4053,
+  `block_insults.jsonl` 299, `block_investment.jsonl` 207, `bedrock_batch_completions.jsonl` 128).
+  Datos de terceros: no pueden ser sujeto de nada.
+- **La única serie propia** es `platino-engine/evidence/`: **14 archivos `.jsonl` versionados**, con
+  **3 085 líneas** y la **unión de `id` = 1 107** (intersección = 1). Son re-mediciones de un roster
+  fijo. El denominador real es **1 107**, no 3 085: contar líneas lo infla **×2,79**. Los 4 archivos
+  no versionados del mismo directorio repiten ese roster y no añaden una sola unidad.
+- **¿Es régimen de evento raro?** `rc != 0` en **967/1107 = 87,35 %**. Tres órdenes fuera de lo que
+  `cota` certifica.
+
+Las tres lecturas literales del operador sobre ese objeto: `censo` → `87.35 % exacto · sin cota`;
+`muestra` → `cota95 88.97 % · no certifica el 5 %`; `dependencia` → `no hay p intercambiable`. Las
+tres dicen «no», y **ninguna por falta de datos**: por exceso de tasa.
+
+**El álgebra que sí se transfiere: roster móvil.** Entre las dos anclas el roster pasó de 995 a 1107
+unidades con **0 desapariciones** (creció conteniendo al anterior) y los fallos de 870 a 969:
+**+99 conteos** para **+0,097 pp** de tasa (87,44 % → 87,53 %). Un censo de roster creciente no se
+resta: `k` sube por crecimiento, no por daño, y `k/p` con `p` distinto mide dos objetos distintos. Ahí
+`k` no es estadístico; sólo `k/p` sobre roster fijo lo es.
+
+Conclusión: `cota` **no tiene segundo hogar en esta máquina hoy**. No se construye nada.
 
 ## Testigo descartado (medido 28-nov-2026, `problem-models@79b46e74ae8c`)
 
