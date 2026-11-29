@@ -33,6 +33,27 @@ python3 atcoder.py estado
 
 Caché en `~/.cache/arena-lab` (TTL 6 h), bitácora en `predicciones.jsonl`, sólo stdlib.
 
+## Registro sellado: la observación #1
+
+El 28-nov-2026 a las 22:02 -0600 se abrió el primer pre-registro real. Es el único paso de esta cadena
+cuyos números no los pone el instrumento: los pone el sujeto.
+
+    abc486_d · dif 676 · 25 ± 10,0 min · O(N log N) · escalera 0/6 · cota95 39,3 % · NO certifica
+
+`predicciones.jsonl` —1 fila, 321 B, sha256 `b56808bed9b6…`— está fuera de git **a propósito**
+(`.gitignore:1`), así que el bundle protege el arma y no los tiros. Y la fila, escrita por `atcoder.py`
+`1515b453387b`, **no declara el blob que la escribió**: publica `fuente_terreno` y omite el instrumento.
+Un registro que no puede fechar su propio marco no se puede unir a un corte posterior — la misma falta
+que el `base` por nombre en `censo()`, en otra capa.
+
+Se sella **con sobre, no retro-editando la fila**. `~/.platino/custodia/predicciones-manifiesto.json`
+declara blob del instrumento, digest del registro y terreno, y
+`~/.platino/custodia/predicciones-20261128-b56808be.jsonl` es la copia con digest idéntico al original.
+Es el **segundo** uso del patrón —el primero fue el sidecar de los cuatro censos, que cubría la
+herramienta de otro—, así que se enuncia como convención: **cuando un registro append-only lo escribe
+una herramienta que no estampa su blob, el sobre va al lado, y la fila sellada no se reescribe jamás.**
+El esquema v2 (con `instrumento`) aplica desde la fila 2; la fila 1 no se toca.
+
 ## Frontera
 
 AtCoder es **evidencia** porque publica dificultad antes de la corrida. Codeforces y LeetCode
@@ -310,6 +331,47 @@ reproducido contra los 8 del sobre.
 | `podables` | 8 | 8 | 8 | **8** | 8 | 8 | 7 | 7 | 2 |
 | transiciones vs 3,0 | 30 | 5 | 0 | — | 2 | 8 | 13 | 19 | 88 |
 
+#### El agregado tiene dos sumandos, y la partición la dicta el propio clasificador
+
+`podables` no es un número del repo: es `A + #{r : edad(r) ≥ plazo}`, y la frontera entre los dos sumandos
+la pone `censo()` en su única bifurcación temporal. Leído sobre `censo_refs.py` `ab76edf62bba`:
+
+- `FUSIONADA` (`if nombre in fus`) y `SUPERADA` (`if not propios` / `parches == 0`) se deciden **antes** de
+  `elif edad < plazo`: no ven el reloj. Contraejemplo vivo, del corte `baseHEAD`:
+  `respaldo/voz-sincronizada-20261128` es `FUSIONADA` con `edad_dias` = 1,2 < `plazo` = 3,0 y **no** es
+  `EN_VUELO`.
+- `REDUNDANTE` **sí** depende: `marcar_redundantes` sólo convierte `ENTERADA`, y `ENTERADA` exige
+  `edad ≥ plazo`. Su estructura —qué rama contiene a cuál— no depende del reloj; sólo su admisión.
+
+Con `A` = `FUSIONADA ∪ SUPERADA` no protegidas y `R` = las `REDUNDANTE` no protegidas:
+
+    podables(τ) = A + #{ r ∈ R : edad(r) ≥ τ }
+
+**Se probó fuera de muestra, no se ajustó.** `A` y las seis edades de `R` —`5,5 · 17,0 · 21,4 · 22,9 ·
+23,1 · 23,1`— salen del corte a `plazo` = 3,0 y no se volvieron a tocar. La fórmula acertó **20 de 20**
+valores de `τ` que la tabla no había usado —entre ellos **los dos lados de los cinco umbrales de cruce**
+(`5,4/5,5/5,6` · `16,9/17,0/17,1` · `21,3/21,4/21,5` · `22,8/22,9/23,0` · `23,0/23,1/23,2`)— más los 3
+que sí estaban (`3,0` · `7,0` · `30,0`): **23 de 23**. Y cuadra en los **cuatro** cortes persistidos, que
+son **dos marcos**: `conprs`/`sinprs`/`control` con `A` = 2, `baseHEAD` con `A` = 1. `R` es idéntica en
+los cuatro: **el término constante es del `base`, no del repo** — cambiar de base no toca el término de
+reloj, y `8 − 1 = 7` es exactamente la bajada de `podables` de `conprs` a `baseHEAD`.
+
+Tres precisiones sin las que la fórmula miente:
+
+1. **Es exacta para `τ ≥ 3,0`** por construcción: al subir `plazo` el conjunto `ENTERADA` sólo encoge. Por
+   debajo del marco de referencia puede fallar, porque una rama `EN_VUELO` estructuralmente redundante
+   nunca recibió `contenida_en` y el replay no la vería. Aquí no falló —`8 · 8 · 8` en `0,0 · 1,0 · 2,0`—,
+   pero eso es un hecho de este corte, no un teorema.
+2. **Los cruces caen exactamente sobre las seis edades**, así que por la cuantización ya declarada
+   (`round` a ±0,05 d sobre una comparación sin redondear) un `τ` que coincida con una de ellas es
+   indeterminado en ±1 rama. Se probaron **a propósito**: el acuerdo se sostiene a ambos lados del cruce
+   (5,5 → 8 / 5,6 → 7).
+3. **Lo que P10 debe publicar no es `podables@plazo`** —que suena a un número por cada `plazo`— sino `A`,
+   las edades de `R` y el `plazo` con que midió. Esto **refina** lo que esta misma sección pedía antes:
+   un escalar etiquetado sigue mezclando dos sumandos con leyes distintas, y el join no puede separarlos
+   después. Con `A` y las seis edades, una poda ensayada a un `plazo` hipotético se responde en O(1), sin
+   censo nuevo: el ensayo deja de costar 46 s.
+
 Tres consecuencias, las tres con lector:
 
 1. **El 0/170 del control nulo queda explicado, no coincide.** No hay ni un cruce vivo en `[2,0 ; 3,0]`
@@ -320,11 +382,11 @@ Tres consecuencias, las tres con lector:
    ahora se sabe *por qué*.
 2. **Una coordenada que parece local no lo es.** `plazo` entra en una sola rama del clasificador y aun
    así propaga a un agregado derivado: `podables` pasa de **8 → 7 → 2** al subir `plazo` de 3,0 a 7,0 y
-   a 30,0 d. Subir `plazo` **saca ramas del conjunto podable**: las 6 `REDUNDANTE` no protegidas se
-   vuelven `EN_VUELO`, el **75 %** de las 8 podables. El sobre publica `podables` junto a `plazo_dias`
-   sin decir que uno es función del otro; **`podables` no es un resumen invariante de marco**. Es el
-   segundo locus abierto de Pestaña 10, más filoso que `base_oid`, porque no basta con publicar `plazo`:
-   hay que publicar `podables@plazo`.
+   a 30,0 d. Subir `plazo` **saca ramas del conjunto podable**, y no todas a la vez: a 7,0 d sale **una**
+   —la `REDUNDANTE` de 5,5 d, `8 → 7`—, y las otras cinco se van escalonadas en 17,0 · 21,4 · 22,9 ·
+   23,1 d, así que el **75 %** (6 de 8) sólo está fuera pasado **23,1 d**. El sobre publica `podables`
+   junto a `plazo_dias` sin decir que uno es función del otro. La forma exacta de esa dependencia está
+   medida en la subsección siguiente, y **sí** es recuperable en O(1) desde el corte.
 3. **Cuantización declarada.** `edad_dias` se publica como `round(edad, 1)` —±0,05 d = ±72 min— mientras
    `censo()` compara `plazo` contra la edad **sin redondear**. En las celdas cuya rejilla coincide
    exactamente con un cruce —`0,0` · `0,5` · `3,5` · `4,0` · `30,0`— el replay es indeterminado en
