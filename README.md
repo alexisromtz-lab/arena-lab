@@ -12,6 +12,7 @@ universo: entra por su propio namespace (`~/arena-lab`) y no exporta actas, huel
 | `atcoder.py veredicto` | veredicto tipado (`AC`/`WA`/`TLE`/`MLE`/`RE`/`CE`) | el juez re-verifica; el ranking no |
 | `atcoder.py testigo` | integridad del caché: `slope<0` (4724 · sin slope 515, de ellos 411 **con** `difficulty` y 104 sin terreno), `discrimination>0` 4953/4953, `difficulty` ausente ⟺ sin ajuste IRT (286/286) | un testigo construido con fórmulas inventadas marcaría el 100 % como corrupto |
 | `atcoder.py escalera` | inversiones de dificultad por `problem_index`, con `cota95` y si certifica el 5 % | «0 inversiones» sin `p` es un falso verde: hacen falta 59 pares |
+| `atcoder.py cota` | si una cifra `k/p` se puede citar: exacta si es censo, `cota95` **prospectiva** si es muestra | sobre un universo enumerado la cota sustituye una certeza por una probabilidad que nadie sorteó |
 | `atcoder.py estado` | cota cumplida y AC sobre predicciones cerradas | el puntaje es del instrumento, no de la plataforma |
 
 El CLI **se niega** a registrar un veredicto sin predicción previa (`RC 5`) y a abrir dos
@@ -22,10 +23,11 @@ está en el disco, no ocurrió.
 
 ```sh
 python3 atcoder.py listar --n 1
-python3 atcoder.py predecir abc486_d --minutos 25 --cota 8 --complejidad "O(N log N)"
-python3 atcoder.py veredicto abc486_d --resultado AC --minutos 31
+python3 atcoder.py predecir abc486_d --minutos <T> --cota <C> --complejidad "O(N log N)"   # T y C son del sujeto, no del asesor
+python3 atcoder.py veredicto abc486_d --resultado AC --minutos <reales>
 python3 atcoder.py testigo
 python3 atcoder.py escalera abc
+python3 atcoder.py cota 35 1010 --universo muestra
 python3 atcoder.py estado
 ```
 
@@ -102,6 +104,27 @@ La condición no se cumple escribiendo un script: se cumple midiendo una serie q
 `difficulty` por `intercept` y partir los pares en intra/inter-concurso deja **3 pares
 intra-concurso de 4541** (0,07 %): compare 3 contra 4538 y no decide nada. Es `ALL NO ES UN
 UNIVERSO` aplicado a una estadística.
+
+## Censo y muestra: donde la cota no se aplica
+
+`cota95(k, p)` acota un parámetro de **superpoblación** bajo extracciones intercambiables. De ahí
+tres situaciones que no se pueden tratar igual, y por eso `atcoder.py cota` **exige** declarar cuál es:
+
+| universo | qué vale | ejemplo |
+|---|---|---|
+| **censo** (enumerado y cerrado) | el cociente exacto; la cota **no se publica** | `0/338` artefactos con huella idéntica es **cero**, no «0,88 %»; `0/17266` aristas de un mismo AST es un cero de un árbol, no una muestra de árboles |
+| **muestra** (se infiere a un universo mayor) | `cota95` prospectiva | `35/1010` pares ABC → **4,57 %** hacia adelante |
+| **dependencia** (unidades que comparten generador) | ninguna de las dos: no hay `p` intercambiable | las aristas de un mismo emisor no sortean su propio fallo |
+
+Publicar una cota sobre un censo no es conservador: es **cambiar una certeza por una probabilidad
+que nadie sorteó**, y encima con un número mayor que la verdad.
+
+### Predicción P5 — prospectiva, pre-registrada el 28-nov-2026
+
+La escalera ABC está certificada en pasado (**35/1010 = 3,47 %**). Como serie que sigue generándose,
+la cota se puede someter a prueba hacia adelante: con los próximos 59 pares (`p = 1069`), el
+certificado del 5 % **sobrevive hasta 6 inversiones nuevas** (`41/1069 → 4,948 %`) y **se revoca con 7**
+(`42/1069 → 5,052 %`). Bajo la tasa actual, `P(≥7 en 59) = 0,4 %`: un revocamiento sería noticia, no ruido.
 
 ## Testigo descartado (medido 28-nov-2026, `problem-models@79b46e74ae8c`)
 

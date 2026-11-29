@@ -9,6 +9,7 @@ impone el orden en el disco y se niega a cerrar lo que no se abrió.
   atcoder.py veredicto <problema> --resultado AC    cierre de una predicción abierta
   atcoder.py estado                                 abiertas y parejas cerradas
   atcoder.py escalera [prefijo]                     monotonia de dificultad por concurso, con su cota
+  atcoder.py cota <k> <p> --universo censo|muestra  si una cifra k/p se puede citar, y con que tenor
   atcoder.py testigo                                integridad del terreno cacheado
 """
 from __future__ import annotations
@@ -256,12 +257,12 @@ def cmd_veredicto(args: argparse.Namespace) -> int:
     filas = _leer_log()
     pid = args.problema
     prediccion = _abierta(filas, pid)
-    if prediccion is None:
-        print("RC %d · no hay predicción previa para %s: el veredicto no se registra" % (RC_SIN_PREDICCION, pid), file=sys.stderr)
-        return RC_SIN_PREDICCION
     if _cerrada(filas, pid):
         print("RC %d · %s ya fue cerrado" % (RC_YA_CERRADA, pid), file=sys.stderr)
         return RC_YA_CERRADA
+    if prediccion is None:
+        print("RC %d · no hay predicción previa para %s: el veredicto no se registra" % (RC_SIN_PREDICCION, pid), file=sys.stderr)
+        return RC_SIN_PREDICCION
     esperado = prediccion["minutos"]
     registro = {
         "tipo": "veredicto",
@@ -351,6 +352,35 @@ def cmd_testigo(args: argparse.Namespace) -> int:
     return RC_OK if not defectos else 1
 
 
+def cmd_cota(args: argparse.Namespace) -> int:
+    """La cota de `_cota95`, fuera de AtCoder: decide si una cifra se puede citar.
+
+    Un universo enumerado no admite cota. `0/338` es **cero**, no "0,88 %": la
+    cota de Clopper-Pearson supone extracciones intercambiables de un universo
+    mayor, y sobre un censo completo sustituye una certeza por una probabilidad
+    que nadie sorteo. Sobre una serie que sigue generandose (los ABC de manana)
+    la cota si vale, pero acota una tasa **prospectiva**: en pasado manda el
+    cociente exacto y la cota solo describe observaciones futuras.
+    """
+    k, p = args.invs, args.pares
+    if p <= 0 or k < 0 or k > p:
+        print("RC %d · hacen falta 0 <= casos <= pares y pares > 0" % RC_USO, file=sys.stderr)
+        return RC_USO
+    exacto = 100.0 * k / p
+    if args.universo == "censo":
+        print("censo · %d/%d = %.2f %% exacto · sin cota: el universo esta enumerado" % (k, p, exacto))
+        if k == 0:
+            print("  %d elementos, 0 excepciones: eso es un cero, no un intervalo" % p)
+        return RC_OK
+    cota = 100 * _cota95(k, p)
+    print("muestra · %d/%d = %.2f %% observado · cota95 prospectiva %.2f %%" % (k, p, exacto, cota))
+    if cota <= 100 * ALFA_INVERSION:
+        print("  juicio: certifica tasa <= %g %% en observaciones futuras" % (100 * ALFA_INVERSION))
+    else:
+        print("  juicio: no certifica el %g %% hacia adelante" % (100 * ALFA_INVERSION))
+    return RC_OK
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     parser = argparse.ArgumentParser(description="arena-lab · terreno medido y pre-registro de predicción")
     sub = parser.add_subparsers(dest="orden")
@@ -380,6 +410,13 @@ def main(argv: Optional[List[str]] = None) -> int:
     p_esc = sub.add_parser("escalera", help="monotonia de la dificultad dentro de cada concurso")
     p_esc.add_argument("prefijo", nargs="?", default="", help="'abc', 'adt_easy'; vacio = todo")
     p_esc.set_defaults(func=cmd_escalera)
+
+    p_cot = sub.add_parser("cota", help="si una cifra k/p se puede citar, y con que tenor")
+    p_cot.add_argument("invs", type=int, help="casos observados (inversiones, derivas, excepciones)")
+    p_cot.add_argument("pares", type=int, help="pares o elementos del denominador")
+    p_cot.add_argument("--universo", required=True, choices=["censo", "muestra"],
+                       help="censo = enumerado y cerrado · muestra = se infiere a un universo mayor")
+    p_cot.set_defaults(func=cmd_cota)
 
     args = parser.parse_args(argv)
     if not getattr(args, "func", None):
