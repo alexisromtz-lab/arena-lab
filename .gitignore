@@ -1,2 +1,5 @@
 predicciones.jsonl
 __pycache__/
+build/
+dist/
+*.egg-info/
