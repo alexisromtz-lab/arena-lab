@@ -235,7 +235,8 @@ el objeto.
 
 `clase` no es estado de la rama: es una **sentencia**, `clase = J(estado, marco)` con
 `marco = (base, plazo, eje_pr, reloj)`. De los cuatro insumos, **tres son parámetros del instrumento**
-y el cuarto es el reloj; sólo las refs de git son el objeto. Cuatro censos del mismo repositorio en una
+y el cuarto es el reloj; sólo las refs de git son el objeto. Los tres primeros se mueven en la tabla que
+sigue; el cuarto se mide aparte, sobre la foto congelada, al final de la subsección. Cuatro censos del mismo repositorio en una
 ventana de cuatro minutos (`platino-labs`, base `origin/main` = `8e0a702a`, **170 ramas locales**,
 `plazo` 3,0 d), moviendo **un solo** insumo cada vez:
 
@@ -286,6 +287,54 @@ cosecha** (R26, «la base es un blob y no un nombre»), pero su `censo()` sigue 
 recibo reproducible lo exige **hacia dentro**, la admisión del `join` lo exige **hacia fuera**. En
 tanto el lector no exista dentro de `censo()`, el sidecar es el único lector — y por eso vive fuera del
 árbol, donde ningún `podar` lo alcanza.
+
+#### La cuarta coordenada, medida: el reloj tiene meseta, y su parámetro propaga a `podables`
+
+La tabla de arriba mueve tres insumos. El cuarto —el reloj, y su parámetro `plazo`— quedaba sólo
+*observado*: `edad_dias` derivó 4/170 en el control nulo y **ninguna** clase cambió, pero eso era
+compatible a la vez con «el reloj no importa» y con «no llegó a cruzar». Se cierra **sin censo nuevo**,
+replicando el clasificador sobre la foto congelada del censo #1.
+
+`plazo` entra en **un solo punto** de `censo()` (`elif edad < plazo`), y `_representante.clave` no lee
+`clase` —verificado por lectura sobre `censo_refs.py` `ab76edf62bba`, l.213–227—, así que la mutación en
+el sitio de `marcar_redundantes` no contamina el canónico y el replay es **función pura**. `contenida_en`
+aísla las 7 `REDUNDANTE` (7/7 lo llevan, 0/140 no), así que su clase previa a la redundancia se recupera
+exacta. **Testigo: `plazo` = 3,0 devuelve 170/170 clases idénticas** a las persistidas, y `podables` = 8
+reproducido contra los 8 del sobre.
+
+| `plazo` (d) | 0,0 | 1,0 | 2,0 | **3,0** | 3,5 | 5,0 | 7,0 | 14,0 | 30,0 |
+|---|---|---|---|---|---|---|---|---|---|
+| `EN_VUELO` | 0 | 25 | 30 | **30** | 32 | 38 | 43 | 49 | 118 |
+| `ENTERRADA` | 140 | 115 | 110 | **110** | 108 | 102 | 99 | 93 | 29 |
+| `REDUNDANTE` | 7 | 7 | 7 | **7** | 7 | 7 | 5 | 5 | 0 |
+| `podables` | 8 | 8 | 8 | **8** | 8 | 8 | 7 | 7 | 2 |
+| transiciones vs 3,0 | 30 | 5 | 0 | — | 2 | 8 | 13 | 19 | 88 |
+
+Tres consecuencias, las tres con lector:
+
+1. **El 0/170 del control nulo queda explicado, no coincide.** No hay ni un cruce vivo en `[2,0 ; 3,0]`
+   (0 transiciones entre esos dos `plazo`) y el siguiente hacia arriba está en **3,3 d**: el `plazo`
+   declarado cae dentro de una **meseta de indiferencia de 1,3 d**. Hacia arriba el margen es
+   **0,3 d = 7,2 h**, y un censo tarda 36,84–46,66 s = 0,000426–0,000540 d, así que el margen es
+   **556×–704× la duración del sujeto**. El reloj no puede mover una clase dentro de una corrida, y
+   ahora se sabe *por qué*.
+2. **Una coordenada que parece local no lo es.** `plazo` entra en una sola rama del clasificador y aun
+   así propaga a un agregado derivado: `podables` pasa de **8 → 7 → 2** al subir `plazo` de 3,0 a 7,0 y
+   a 30,0 d. Subir `plazo` **saca ramas del conjunto podable**: las 6 `REDUNDANTE` no protegidas se
+   vuelven `EN_VUELO`, el **75 %** de las 8 podables. El sobre publica `podables` junto a `plazo_dias`
+   sin decir que uno es función del otro; **`podables` no es un resumen invariante de marco**. Es el
+   segundo locus abierto de Pestaña 10, más filoso que `base_oid`, porque no basta con publicar `plazo`:
+   hay que publicar `podables@plazo`.
+3. **Cuantización declarada.** `edad_dias` se publica como `round(edad, 1)` —±0,05 d = ±72 min— mientras
+   `censo()` compara `plazo` contra la edad **sin redondear**. En las celdas cuya rejilla coincide
+   exactamente con un cruce —`0,0` · `0,5` · `3,5` · `4,0` · `30,0`— el replay es indeterminado en
+   **±1 rama**. La fila del testigo (`3,0`) **no** coincide con ningún cruce, y por eso el testigo vale.
+
+La regla transferible, hacia afuera: **un veredicto que es función pura de (fila, marco) se puede
+replicar en otro marco si y sólo si el replay testifica en el marco original; y el testigo hay que
+pedirlo también sobre los agregados derivados, no sólo sobre la clase.** P10 lo puede usar para ensayar
+una poda a un `plazo` hipotético antes de ejecutarla; P1, para replicar el ranking del Top-50 en el
+corte siguiente sin volver a barrer PyPI. Una rejilla que cae sobre un dato no mide ese dato.
 
 ### Conjetura retirada como ley: `muestra` exige generador exógeno (prueba de régimen, no conteo)
 
